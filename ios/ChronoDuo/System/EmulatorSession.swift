@@ -125,9 +125,19 @@ final class EmulatorSession {
 
     var isCompactPortrait = false
     var isCompactLandscape = false
+    var isUnfoldedLandscape = false
+
+    var showLandscapeCompanion: Bool {
+        didSet {
+            UserDefaults.standard.set(showLandscapeCompanion, forKey: "ChronoLandscapeCompanion")
+            bridge.setHideBattleHud(effectiveHideBattleHud)
+        }
+    }
 
     var useCoverPortrait43: Bool { isCompactPortrait && coverPortrait43 }
-    var effectiveHideBattleHud: Bool { hideBattleHud && !isCompactLandscape }
+    var effectiveHideBattleHud: Bool {
+        hideBattleHud && !isCompactLandscape && !(isUnfoldedLandscape && !showLandscapeCompanion)
+    }
 
     var hideBattleHud: Bool {
         didSet {
@@ -291,6 +301,7 @@ final class EmulatorSession {
         fastForwardSpeed = d.object(forKey: "ChronoFFSpeed") as? Int ?? 3
         widescreen = d.object(forKey: "ChronoWidescreen") as? Bool ?? true
         coverPortrait43 = d.object(forKey: "ChronoCover43") as? Bool ?? true
+        showLandscapeCompanion = d.object(forKey: "ChronoLandscapeCompanion") as? Bool ?? true
         hideBattleHud = d.object(forKey: "ChronoHideBattleHud") as? Bool ?? true
         let initialCRT: CRTFilter
         if let raw = d.string(forKey: "ChronoCRTFilter"), let saved = CRTFilter(rawValue: raw) {
@@ -598,6 +609,18 @@ final class EmulatorSession {
         guard compactLandscape != isCompactLandscape else { return }
         isCompactLandscape = compactLandscape
         bridge.setHideBattleHud(effectiveHideBattleHud)
+    }
+
+    func noteUnfoldedLandscape(_ unfoldedLandscape: Bool) {
+        guard unfoldedLandscape != isUnfoldedLandscape else { return }
+        isUnfoldedLandscape = unfoldedLandscape
+        bridge.setHideBattleHud(effectiveHideBattleHud)
+    }
+
+    func toggleLandscapeCompanion() {
+        showLandscapeCompanion.toggle()
+        haptics.play(.tick)
+        noteInputActivity()
     }
 
     func noteTopContainerSize(_ size: CGSize) {

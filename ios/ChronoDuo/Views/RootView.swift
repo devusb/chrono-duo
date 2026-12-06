@@ -23,11 +23,14 @@ struct RootView: View {
                 ? CGSize(width: custom![0], height: custom![1])
                 : preview ? CGSize(width: 669, height: 951) : geo.size
             let topInset: CGFloat = isSimulatedSize ? 0 : geo.safeAreaInsets.top
+            let leadingInset: CGFloat = isSimulatedSize ? 0 : geo.safeAreaInsets.leading
+            let trailingInset: CGFloat = isSimulatedSize ? 0 : geo.safeAreaInsets.trailing
             let isCover = forcedCover || DuoDevice.isCover(size)
             let isLandscape = size.width > size.height
             let isUnfoldedInner = !isCover && min(size.width, size.height) >= DuoDevice.coverLimit
             let isCompactPortrait = !isUnfoldedInner && !isLandscape
             let isCompactLandscape = !isUnfoldedInner && isLandscape
+            let isUnfoldedLandscape = isUnfoldedInner && isLandscape
 
             ZStack {
                 Color.black.ignoresSafeArea()
@@ -43,14 +46,19 @@ struct RootView: View {
                     // iPhone Duo Unfolded Portrait / Clamshell — Nintendo DS layout
                     unfoldedPortraitLayout(size: size, topInset: topInset)
                 } else if isUnfoldedInner && isLandscape {
-                    // iPhone Duo Unfolded Landscape — side-by-side book layout
-                    unfoldedLandscapeLayout(size: size, topInset: topInset)
+                    // iPhone Duo Unfolded Landscape — centered handheld stage with left/right control flanks
+                    unfoldedLandscapeLayout(
+                        size: size,
+                        topInset: topInset,
+                        leadingInset: leadingInset,
+                        trailingInset: trailingInset
+                    )
                 } else if isLandscape {
                     // Cover screen or slab iPhone in landscape: zero-overlap full-width game + slim bottom rail
                     compactLandscapeLayout(
                         size: size,
-                        leadingInset: isSimulatedSize ? 0 : geo.safeAreaInsets.leading,
-                        trailingInset: isSimulatedSize ? 0 : geo.safeAreaInsets.trailing
+                        leadingInset: leadingInset,
+                        trailingInset: trailingInset
                     )
                 } else {
                     // Cover screen or slab iPhone in portrait
@@ -96,6 +104,9 @@ struct RootView: View {
             }
             .onChange(of: isCompactLandscape, initial: true) { _, compactLand in
                 session.noteCompactLandscape(compactLand)
+            }
+            .onChange(of: isUnfoldedLandscape, initial: true) { _, unfoldedLand in
+                session.noteUnfoldedLandscape(unfoldedLand)
             }
         }
         .ignoresSafeArea()
@@ -395,100 +406,256 @@ struct RootView: View {
         }
     }
 
-    // MARK: - Unfolded Duo Landscape (50/50 Framed Book Split — Swaps Left/Right when swapScreens is ON)
+    // MARK: - Unfolded Duo Landscape (Centered Handheld Stage + Left/Right Dark Stone Control Flanks)
 
     @ViewBuilder
-    private func unfoldedLandscapeLayout(size: CGSize, topInset: CGFloat) -> some View {
-        let leftW = floor((size.width - duoHingeGap) * 0.5)
-        let rightW = size.width - duoHingeGap - leftW
-        let leftClip = UnevenRoundedRectangle(
-            topLeadingRadius: 0,
-            bottomLeadingRadius: 0,
-            bottomTrailingRadius: duoHingeRadius,
-            topTrailingRadius: duoHingeRadius,
-            style: .continuous
-        )
-        let rightClip = UnevenRoundedRectangle(
-            topLeadingRadius: duoHingeRadius,
-            bottomLeadingRadius: duoHingeRadius,
-            bottomTrailingRadius: 0,
-            topTrailingRadius: 0,
-            style: .continuous
-        )
+    private func unfoldedLandscapeLayout(
+        size: CGSize,
+        topInset: CGFloat,
+        leadingInset: CGFloat,
+        trailingInset: CGFloat
+    ) -> some View {
+        let compVisible = session.showLandscapeCompanion
+        let compH = round(min(248, max(188, size.height * 0.34)))
 
-        let gameW = session.swapScreens ? rightW : leftW
-        let compW = session.swapScreens ? leftW : rightW
+        if showBottomTouchDeck {
+            let baseFlankW = round(min(158, max(132, size.width * 0.165)))
+            let leftFlankW = baseFlankW + leadingInset
+            let rightFlankW = baseFlankW + trailingInset
+            let centerW = max(300, size.width - leftFlankW - rightFlankW)
+            let pillPx: CGFloat = 1.333
+            let flankTopPad = max(12, topInset + 6)
+            let flankBottomPad: CGFloat = 14
+            let hPad: CGFloat = 10
+            let isHybrid = session.controlMode == .hybrid
+            let actionPadH = round(min(132, max(92, size.height * 0.185)))
+            let singlePadH = round(min(156, max(110, size.height * 0.24)))
+            let gameH = max(180, size.height - compH - 2)
 
-        let gameColumn = VStack(spacing: 0) {
-            if !showBottomTouchDeck {
-                hingeControlStrip(compact: false)
-                    .padding(.top, topInset)
-                    .frame(height: 24 + topInset)
-            }
-            topScreenContainer
-                .padding(.top, showBottomTouchDeck ? topInset : 0)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            if session.showTouchPad {
-                compactBottomGamepadRow(height: 150)
-                    .padding(.horizontal, 8)
-                    .padding(.bottom, 6)
-            }
-        }
-        .frame(width: gameW, height: size.height)
-        .background(Color.black)
+            HStack(spacing: 0) {
+                // Left dark-stone handheld flank: Menu + Run on top, floating analog stick below
+                VStack(spacing: 8) {
+                    VStack(spacing: 8) {
+                        DeckPillButton("Menu", icon: .menu, active: false, pixelSize: pillPx) {
+                            session.gamepad.pulseButton(.X)
+                        }
+                        .frame(height: 36)
 
-        let companionColumn = Group {
-            if showBottomTouchDeck {
-                let barTop = max(6, topInset + 4)
-                let barBottom: CGFloat = 4
-                let barH = 28.0 + barTop + barBottom
-                let isHybrid = session.controlMode == .hybrid
-                let padH = round(min(176, max(116, size.height * (isHybrid ? 0.32 : 0.24))))
-                let compH = max(120, size.height - barH - padH)
-
-                VStack(spacing: 0) {
-                    deckUtilityBar(compact: true, topPad: barTop, bottomPad: barBottom)
-                        .frame(width: compW, height: barH)
-
-                    ZStack {
-                        CTTheme.bg
-                        bottomScreenView
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        DeckPillButton("Run", icon: .run, active: session.autoRun, pixelSize: pillPx) {
+                            session.toggleAutoRun()
+                        }
+                        .frame(height: 36)
                     }
-                    .frame(width: compW, height: compH)
+                    .padding(.leading, hPad + leadingInset)
+                    .padding(.trailing, hPad)
 
-                    deckView(compact: true, showUtilityBar: false)
-                        .frame(width: compW, height: padH)
-                }
-                .frame(width: compW, height: size.height)
-            } else {
-                ZStack {
-                    CTTheme.bg
-                    bottomScreenView
+                    if isHybrid {
+                        TouchAnalogStickView(
+                            isAutoRun: session.autoRun,
+                            restTopInset: 6,
+                            restBottomInset: flankBottomPad
+                        ) { btn, down in
+                            session.gamepad.setButton(btn, down: down)
+                        }
+                        .padding(.leading, leadingInset)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        Spacer(minLength: 16)
+                        DeckMomentaryButton(title: "Back", subtitle: nil, accent: false, isCompact: false) { down in
+                            session.gamepad.setButton(.B, down: down)
+                        }
+                        .frame(height: singlePadH)
+                        .padding(.leading, hPad + leadingInset)
+                        .padding(.trailing, hPad)
+                        .padding(.bottom, flankBottomPad)
+                    }
                 }
-                .frame(width: compW, height: size.height)
-            }
-        }
+                .padding(.top, flankTopPad)
+                .frame(width: leftFlankW, height: size.height)
+                .background(EBCheckerBackground(topDivider: false))
+                .overlay(alignment: .trailing) {
+                    Color.black.frame(width: 1)
+                }
 
-        HStack(spacing: 0) {
-            if session.swapScreens {
-                companionColumn
-                    .clipShape(leftClip)
-                Color.black
-                    .frame(width: duoHingeGap, height: size.height)
-                gameColumn
-                    .clipShape(rightClip)
-            } else {
-                gameColumn
-                    .clipShape(leftClip)
-                Color.black
-                    .frame(width: duoHingeGap, height: size.height)
-                companionColumn
-                    .clipShape(rightClip)
+                // Center stage: large widescreen game above toggleable wide Companion
+                VStack(spacing: 0) {
+                    if compVisible {
+                        if session.swapScreens {
+                            ZStack {
+                                CTTheme.bg
+                                bottomScreenView
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            }
+                            .frame(width: centerW, height: compH)
+
+                            Color.black.frame(width: centerW, height: 2)
+
+                            topScreenContainer
+                                .frame(width: centerW, height: gameH)
+                                .background(Color.black)
+                        } else {
+                            topScreenContainer
+                                .frame(width: centerW, height: gameH)
+                                .background(Color.black)
+
+                            Color.black.frame(width: centerW, height: 2)
+
+                            ZStack {
+                                CTTheme.bg
+                                bottomScreenView
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            }
+                            .frame(width: centerW, height: compH)
+                        }
+                    } else {
+                        topScreenContainer
+                            .frame(width: centerW, height: size.height)
+                            .background(Color.black)
+                    }
+                }
+                .frame(width: centerW, height: size.height)
+                .background(Color.black)
+
+                // Right dark-stone handheld flank: FF + Options, Comp toggle, Talk / OK + Back pads
+                VStack(spacing: 8) {
+                    HStack(spacing: 7) {
+                        DeckPillButton("FF", icon: .ff, active: session.isFastForward, pixelSize: pillPx) {
+                            session.toggleFastForward()
+                        }
+                        EBIconButton(icon: .more, accessibilityLabel: "Options", pixelSize: pillPx) {
+                            session.presentQuickMenu = true
+                        }
+                        .frame(width: 40)
+                    }
+                    .frame(height: 36)
+
+                    DeckPillButton(
+                        "Comp",
+                        icon: .companion,
+                        active: compVisible,
+                        pixelSize: pillPx
+                    ) {
+                        session.toggleLandscapeCompanion()
+                    }
+                    .frame(height: 36)
+
+                    Spacer(minLength: 16)
+
+                    if isHybrid {
+                        VStack(spacing: 10) {
+                            DeckMomentaryButton(title: "Talk / OK", subtitle: nil, accent: true, isCompact: false) { down in
+                                session.gamepad.setButton(.A, down: down)
+                            }
+                            .frame(height: actionPadH)
+
+                            DeckMomentaryButton(title: "Back", subtitle: nil, accent: false, isCompact: false) { down in
+                                session.gamepad.setButton(.B, down: down)
+                            }
+                            .frame(height: actionPadH)
+                        }
+                    } else {
+                        DeckMomentaryButton(title: "Talk / OK", subtitle: nil, accent: true, isCompact: false) { down in
+                            session.gamepad.setButton(.A, down: down)
+                        }
+                        .frame(height: singlePadH)
+                    }
+                }
+                .padding(.top, flankTopPad)
+                .padding(.bottom, flankBottomPad)
+                .padding(.leading, hPad)
+                .padding(.trailing, hPad + trailingInset)
+                .frame(width: rightFlankW, height: size.height)
+                .background(EBCheckerBackground(topDivider: false))
+                .overlay(alignment: .leading) {
+                    Color.black.frame(width: 1)
+                }
             }
+            .frame(width: size.width, height: size.height)
+            .background(Color.black)
+        } else {
+            // Physical controller or classic SNES TouchPad mode: centered game + optional companion
+            let stripH: CGFloat = 28 + topInset
+            let bodyH = max(200, size.height - stripH)
+            let compBodyH = round(min(236, max(176, bodyH * 0.34)))
+            let gameBodyH = max(160, bodyH - compBodyH - 2)
+
+            VStack(spacing: 0) {
+                hingeControlStrip(compact: false, showCompanionToggle: true)
+                    .padding(.top, topInset)
+                    .frame(width: size.width, height: stripH)
+                    .background(Color(red: 0.07, green: 0.07, blue: 0.11))
+
+                if session.showTouchPad {
+                    let flankW = max(122, min(148, size.width * 0.16))
+                    HStack(spacing: 6) {
+                        leftFlankControls(width: flankW)
+                            .padding(.leading, max(6, leadingInset))
+                        VStack(spacing: 0) {
+                            if compVisible {
+                                topScreenContainer
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: gameBodyH)
+                                    .background(Color.black)
+                                Color.black.frame(height: 2)
+                                ZStack {
+                                    CTTheme.bg
+                                    bottomScreenView
+                                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .frame(height: compBodyH)
+                            } else {
+                                topScreenContainer
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                    .background(Color.black)
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                        .frame(height: bodyH)
+                        rightFlankControls(width: flankW)
+                            .padding(.trailing, max(6, trailingInset))
+                    }
+                    .frame(width: size.width, height: bodyH)
+                    .background(Color.black)
+                } else {
+                    VStack(spacing: 0) {
+                        if compVisible {
+                            if session.swapScreens {
+                                ZStack {
+                                    CTTheme.bg
+                                    bottomScreenView
+                                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                }
+                                .frame(width: size.width, height: compBodyH)
+                                Color.black.frame(width: size.width, height: 2)
+                                topScreenContainer
+                                    .frame(width: size.width, height: gameBodyH)
+                                    .background(Color.black)
+                            } else {
+                                topScreenContainer
+                                    .frame(width: size.width, height: gameBodyH)
+                                    .background(Color.black)
+                                Color.black.frame(width: size.width, height: 2)
+                                ZStack {
+                                    CTTheme.bg
+                                    bottomScreenView
+                                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                }
+                                .frame(width: size.width, height: compBodyH)
+                            }
+                        } else {
+                            topScreenContainer
+                                .frame(width: size.width, height: bodyH)
+                                .background(Color.black)
+                        }
+                    }
+                    .frame(width: size.width, height: bodyH)
+                    .background(Color.black)
+                }
+            }
+            .frame(width: size.width, height: size.height)
+            .background(Color.black)
         }
-        .background(Color.black)
     }
 
     // MARK: - Cover Screen / Slab iPhone (Portrait)
@@ -765,7 +932,7 @@ struct RootView: View {
             .opacity(session.isDimmed ? 0.35 : 1)
     }
 
-    private func hingeControlStrip(compact: Bool) -> some View {
+    private func hingeControlStrip(compact: Bool, showCompanionToggle: Bool = false) -> some View {
         HStack(spacing: compact ? 5 : 8) {
             if session.hinge.isClamshell, let deg = session.hinge.angleDegrees {
                 Label("\(Int(deg.rounded()))°", systemImage: "laptopcomputer")
@@ -779,6 +946,20 @@ struct RootView: View {
                     .lineLimit(1)
             }
             Spacer()
+            if showCompanionToggle {
+                Button {
+                    session.toggleLandscapeCompanion()
+                } label: {
+                    Label(session.showLandscapeCompanion ? "Hide Comp" : "Show Comp",
+                          systemImage: "rectangle.bottomthird.inset.filled")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(session.showLandscapeCompanion ? Color(red: 0.96, green: 0.77, blue: 0.26) : Color(white: 0.85))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Color.white.opacity(0.10), in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
             Button {
                 session.swapScreens.toggle()
                 session.noteInputActivity()
@@ -1118,14 +1299,6 @@ struct RootView: View {
                         .padding(.top, topInset)
                         .frame(width: size.width, height: upperH)
                     Spacer().frame(height: duoHingeGap + lowerH)
-                }
-            } else if isUnfoldedInner && isLandscape {
-                let leftW = floor((size.width - duoHingeGap) * 0.5)
-                let rightW = size.width - duoHingeGap - leftW
-                HStack(spacing: 0) {
-                    ZStack { card }
-                        .frame(width: leftW, height: size.height)
-                    Spacer().frame(width: duoHingeGap + rightW)
                 }
             } else {
                 card
