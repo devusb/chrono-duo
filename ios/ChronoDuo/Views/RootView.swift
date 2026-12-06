@@ -423,7 +423,9 @@ struct RootView: View {
             let leftFlankW = baseFlankW + leadingInset
             let rightFlankW = baseFlankW + trailingInset
             let centerW = max(300, size.width - leftFlankW - rightFlankW)
-            let pillPx: CGFloat = 1.333
+            let pillPx: CGFloat = 1.25
+            let utilBtnH: CGFloat = 32
+            let tabBtnH = round(min(48, max(38, (size.height - 365) / 5.5)))
             let flankTopPad = max(12, topInset + 6)
             let flankBottomPad: CGFloat = 14
             let hPad: CGFloat = 10
@@ -433,18 +435,38 @@ struct RootView: View {
             let gameH = max(180, size.height - compH - 2)
 
             HStack(spacing: 0) {
-                // Left dark-stone handheld flank: Menu + Run on top, floating analog stick below
+                // Left dark-stone handheld flank: ••• + Menu, tall CONFIG & SAVE tabs, floating analog stick below
                 VStack(spacing: 8) {
-                    VStack(spacing: 8) {
-                        DeckPillButton("Menu", icon: .menu, active: false, pixelSize: pillPx) {
-                            session.gamepad.pulseButton(.X)
-                        }
-                        .frame(height: 36)
+                    VStack(spacing: 10) {
+                        HStack(spacing: 6) {
+                            EBIconButton(icon: .more, accessibilityLabel: "Options", pixelSize: pillPx) {
+                                session.presentQuickMenu = true
+                            }
+                            .frame(width: 38)
 
-                        DeckPillButton("Run", icon: .run, active: session.autoRun, pixelSize: pillPx) {
-                            session.toggleAutoRun()
+                            DeckPillButton("Menu", icon: .menu, active: false, pixelSize: pillPx) {
+                                session.gamepad.pulseButton(.X)
+                            }
                         }
-                        .frame(height: 36)
+                        .frame(height: utilBtnH)
+
+                        VStack(spacing: 6) {
+                            LandscapeTabButton(
+                                "CONFIG",
+                                active: compVisible && session.companionTab == .config
+                            ) {
+                                selectLandscapeTab(.config)
+                            }
+                            .frame(height: tabBtnH)
+
+                            LandscapeTabButton(
+                                "SAVE",
+                                active: compVisible && session.companionTab == .save
+                            ) {
+                                selectLandscapeTab(.save)
+                            }
+                            .frame(height: tabBtnH)
+                        }
                     }
                     .padding(.leading, hPad + leadingInset)
                     .padding(.trailing, hPad)
@@ -478,13 +500,13 @@ struct RootView: View {
                     Color.black.frame(width: 1)
                 }
 
-                // Center stage: large widescreen game above toggleable wide Companion
+                // Center stage: large widescreen game above toggleable wide Companion (tabs live on flanks)
                 VStack(spacing: 0) {
                     if compVisible {
                         if session.swapScreens {
                             ZStack {
                                 CTTheme.bg
-                                bottomScreenView
+                                bottomScreenView(hideTabBar: true)
                                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                             }
                             .frame(width: centerW, height: compH)
@@ -503,7 +525,7 @@ struct RootView: View {
 
                             ZStack {
                                 CTTheme.bg
-                                bottomScreenView
+                                bottomScreenView(hideTabBar: true)
                                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                             }
                             .frame(width: centerW, height: compH)
@@ -517,30 +539,68 @@ struct RootView: View {
                 .frame(width: centerW, height: size.height)
                 .background(Color.black)
 
-                // Right dark-stone handheld flank: FF + Options, Comp toggle, Talk / OK + Back pads
-                VStack(spacing: 8) {
-                    HStack(spacing: 7) {
-                        DeckPillButton("FF", icon: .ff, active: session.isFastForward, pixelSize: pillPx) {
-                            session.toggleFastForward()
-                        }
-                        EBIconButton(icon: .more, accessibilityLabel: "Options", pixelSize: pillPx) {
-                            session.presentQuickMenu = true
-                        }
-                        .frame(width: 40)
-                    }
-                    .frame(height: 36)
+                // Right dark-stone handheld flank: FF + Comp, Run under FF, tall PARTY/ITEMS/TECH/ORDER tabs, Talk / OK + Back pads
+                VStack(spacing: 0) {
+                    VStack(spacing: 6) {
+                        HStack(spacing: 6) {
+                            DeckPillButton("FF", icon: .ff, active: session.isFastForward, pixelSize: pillPx) {
+                                session.toggleFastForward()
+                            }
+                            .frame(width: 58)
 
-                    DeckPillButton(
-                        "Comp",
-                        icon: .companion,
-                        active: compVisible,
-                        pixelSize: pillPx
-                    ) {
-                        session.toggleLandscapeCompanion()
-                    }
-                    .frame(height: 36)
+                            DeckPillButton(
+                                "Comp",
+                                icon: .companion,
+                                active: compVisible,
+                                pixelSize: pillPx
+                            ) {
+                                session.toggleLandscapeCompanion()
+                            }
+                        }
+                        .frame(height: utilBtnH)
 
-                    Spacer(minLength: 16)
+                        DeckPillButton("Run", icon: .run, active: session.autoRun, pixelSize: pillPx) {
+                            session.toggleAutoRun()
+                        }
+                        .frame(height: utilBtnH)
+                    }
+
+                    VStack(spacing: 6) {
+                        LandscapeTabButton(
+                            "PARTY",
+                            active: compVisible && session.companionTab == .party
+                        ) {
+                            selectLandscapeTab(.party)
+                        }
+                        .frame(height: tabBtnH)
+
+                        LandscapeTabButton(
+                            "ITEMS",
+                            active: compVisible && session.companionTab == .items
+                        ) {
+                            selectLandscapeTab(.items)
+                        }
+                        .frame(height: tabBtnH)
+
+                        LandscapeTabButton(
+                            "TECH",
+                            active: compVisible && session.companionTab == .tech
+                        ) {
+                            selectLandscapeTab(.tech)
+                        }
+                        .frame(height: tabBtnH)
+
+                        LandscapeTabButton(
+                            "ORDER",
+                            active: compVisible && session.companionTab == .order
+                        ) {
+                            selectLandscapeTab(.order)
+                        }
+                        .frame(height: tabBtnH)
+                    }
+                    .padding(.top, 10)
+
+                    Spacer(minLength: 10)
 
                     if isHybrid {
                         VStack(spacing: 10) {
@@ -928,9 +988,22 @@ struct RootView: View {
     }
 
     private var bottomScreenView: some View {
-        CompanionView(session: session)
+        bottomScreenView(hideTabBar: false)
+    }
+
+    private func bottomScreenView(hideTabBar: Bool) -> some View {
+        CompanionView(session: session, hideTabBar: hideTabBar)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .opacity(session.isDimmed ? 0.35 : 1)
+    }
+
+    private func selectLandscapeTab(_ tab: CompanionTab) {
+        session.companionTab = tab
+        if !session.showLandscapeCompanion {
+            session.showLandscapeCompanion = true
+        }
+        session.haptics.play(.tick)
+        session.noteInputActivity()
     }
 
     private func hingeControlStrip(compact: Bool, showCompanionToggle: Bool = false) -> some View {
@@ -1330,6 +1403,38 @@ struct RootView: View {
             Text(desc).font(.system(size: 13)).foregroundStyle(.secondary)
                 .multilineTextAlignment(.trailing)
         }
+    }
+}
+
+/// Tall Chrono stone companion tab button for the open-landscape handheld flanks.
+private struct LandscapeTabButton: View {
+    let title: String
+    let active: Bool
+    let action: () -> Void
+
+    init(_ title: String, active: Bool, action: @escaping () -> Void) {
+        self.title = title
+        self.active = active
+        self.action = action
+    }
+
+    var body: some View {
+        let font = CTPixelFont.shared
+        Button {
+            action()
+        } label: {
+            CTPixelSurface(pixelSize: 1.45, fontRevision: font.revision) { c in
+                let bg = active ? CTTheme.hexPanelHi : CTTheme.hexPanel
+                let border = active ? CTTheme.hexAccent : CTTheme.hexBorder
+                let fg = active ? CTTheme.hexAccent : CTTheme.hexText
+                c.panel(0, 0, c.width, c.height, bg: bg, border: border, doubleEdge: false)
+                let tw = font.measure(title, scale: 1)
+                let tx = max(3, (c.width - tw) / 2)
+                let ty = max(2, (c.height - font.lineHeight) / 2)
+                font.draw(title, at: tx, y: ty, color: fg, shadow: nil, scale: 1, into: &c)
+            }
+        }
+        .buttonStyle(.plain)
     }
 }
 

@@ -6,6 +6,7 @@ import UIKit
 /// Party status, items and the journey so far, read live from the game.
 struct CompanionView: View {
     @Bindable var session: EmulatorSession
+    var hideTabBar: Bool = false
 
     @State private var scroll = 0
     @State private var dragStartScroll: Int? = nil
@@ -144,7 +145,8 @@ struct CompanionView: View {
                                   swapScreens: session.swapScreens,
                                   stateSlotsUsed: session.stateSlotsUsed,
                                   era: session.game.map { EraTracker.shared.era(for: $0) } ?? "",
-                                  scroll: scroll, atb: atb)
+                                  scroll: scroll, atb: atb,
+                                  hideTabBar: hideTabBar)
         return r.render()
     }
 }
@@ -272,6 +274,7 @@ private struct CompanionRenderer {
     let era: String
     let scroll: Int
     let atb: AtbTracker
+    let hideTabBar: Bool
 
     private var hits: [HitRegion] = []
     private let font = CTPixelFont.shared
@@ -280,7 +283,7 @@ private struct CompanionRenderer {
     init(width: Int, height: Int, game: CTGameSnapshot?, tab: CompanionTab, selectedMember: Int,
          itemKind: ItemKind, techKind: TechKind, revealEnemyHP: Bool, widescreen: Bool, coverPortrait43: Bool, hideBattleHud: Bool, crtFilter: CRTFilter, autoRun: Bool,
          controlMode: ControlMode, fastForwardSpeed: Int, swapScreens: Bool, stateSlotsUsed: [Bool],
-         era: String, scroll: Int, atb: AtbTracker) {
+         era: String, scroll: Int, atb: AtbTracker, hideTabBar: Bool = false) {
         self.width = width
         self.height = height
         self.game = game
@@ -301,6 +304,7 @@ private struct CompanionRenderer {
         self.era = era
         self.scroll = scroll
         self.atb = atb
+        self.hideTabBar = hideTabBar
     }
 
     // Window interior: 3 px frame + 3 px padding.
@@ -315,13 +319,18 @@ private struct CompanionRenderer {
             return RenderedFrame(image: c.makeCGImage(), hits: hits, maxScroll: 0)
         }
 
-        // Fixed header: where, when, gold; then the tabs.
+        // Fixed header: where, when, gold; then optional in-pane tab strip.
         let headerH = inset + line * 2 + 3
         drawHeader(&c, g, h: headerH)
-        let tabsY = headerH
-        let tabsH = inset + 8 + 5
-        drawTabs(&c, y: tabsY, h: tabsH)
-        let top = tabsY + tabsH
+        let top: Int
+        if hideTabBar {
+            top = headerH
+        } else {
+            let tabsY = headerH
+            let tabsH = inset + 8 + 5
+            drawTabs(&c, y: tabsY, h: tabsH)
+            top = tabsY + tabsH
+        }
 
         // Scrolling content, drawn into its own canvas and clipped below the tabs.
         var content = CTPixelCanvas(width: width, height: 1200)
