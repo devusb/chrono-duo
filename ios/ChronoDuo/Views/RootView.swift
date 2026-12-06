@@ -1049,94 +1049,64 @@ struct RootView: View {
 
     @ViewBuilder
     private func resumePromptOverlay(size: CGSize, topInset: CGFloat, isUnfoldedInner: Bool, isLandscape: Bool) -> some View {
-        let card = VStack(spacing: 16) {
+        let fontRev = CTPixelFont.shared.revision
+        let cardW = min(336, max(260, size.width - 36))
+        let card = VStack(spacing: 12) {
+            // App logo framed inside a crisp Chrono gold-beveled pixel window
             ZStack {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(Color(red: 0.14, green: 0.16, blue: 0.24))
-                    .frame(width: 52, height: 52)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .stroke(Color(red: 0.96, green: 0.77, blue: 0.26).opacity(0.75), lineWidth: 1.5)
-                    )
-                Image(systemName: "clock.arrow.circlepath")
-                    .font(.system(size: 24, weight: .semibold))
-                    .foregroundStyle(Color(red: 0.96, green: 0.77, blue: 0.26))
+                CTPixelSurface(pixelSize: 1.5, fontRevision: fontRev) { c in
+                    c.gameWindow(0, 0, c.width, c.height, lit: false, accent: true)
+                }
+                Image("AppLogo")
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFill()
+                    .padding(5)
+                    .clipped()
             }
+            .frame(width: 72, height: 72)
 
+            // Title + prompt copy in the game's 8x8 ROM pixel font
             VStack(spacing: 6) {
-                Text("Welcome Back")
-                    .font(.system(size: 20, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
-                Text("Continue from where you left off, or start a new game from the title screen?")
-                    .font(.system(size: 13))
-                    .foregroundStyle(Color(white: 0.76))
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
+                ctPixelText("CHRONO DUO", palette: CTTheme.textGold, pixelSize: 1.667, fontRev: fontRev)
+                    .frame(height: 16)
+                ctPixelText("Continue from where", palette: CTTheme.textWhite, pixelSize: 1.333, fontRev: fontRev)
+                    .frame(height: 13)
+                ctPixelText("you left off?", palette: CTTheme.textWhite, pixelSize: 1.333, fontRev: fontRev)
+                    .frame(height: 13)
             }
+            .padding(.top, 2)
 
-            VStack(spacing: 10) {
-                Button {
+            // Primary & secondary Chrono stone window buttons (matching Talk / OK & Back)
+            VStack(spacing: 9) {
+                CTPixelDialogButton(title: "Continue", accent: true, fontRev: fontRev) {
                     session.chooseResumeContinue()
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "play.fill")
-                            .font(.system(size: 14, weight: .bold))
-                        Text("Continue Where I Left Off")
-                            .font(.system(size: 15, weight: .bold))
-                    }
-                    .foregroundStyle(.black)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 13)
-                    .background(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(Color(red: 0.96, green: 0.77, blue: 0.26))
-                    )
                 }
-                .buttonStyle(.plain)
+                .frame(height: 44)
 
-                Button {
+                CTPixelDialogButton(title: "Start New Game", accent: false, fontRev: fontRev) {
                     session.chooseStartNewGame()
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "arrow.counterclockwise")
-                            .font(.system(size: 14, weight: .semibold))
-                        Text("Start New Game")
-                            .font(.system(size: 15, weight: .semibold))
-                    }
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .background(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(Color.white.opacity(0.10))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .stroke(Color.white.opacity(0.18), lineWidth: 1)
-                            )
-                    )
                 }
-                .buttonStyle(.plain)
+                .frame(height: 42)
             }
+            .padding(.top, 4)
 
-            Text("Your in-game saves are kept safe.")
-                .font(.system(size: 11))
-                .foregroundStyle(Color(white: 0.55))
+            ctPixelText("In-game saves stay safe.", palette: CTTheme.textGrey, pixelSize: 1.15, fontRev: fontRev)
+                .frame(height: 12)
+                .padding(.top, 2)
         }
-        .padding(22)
-        .frame(maxWidth: 320)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 18)
+        .frame(width: cardW)
         .background(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(Color(red: 0.10, green: 0.11, blue: 0.16).opacity(0.97))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .stroke(Color.white.opacity(0.16), lineWidth: 1)
-                )
-                .shadow(color: .black.opacity(0.6), radius: 24, y: 10)
+            CTPixelSurface(pixelSize: 1.5, fontRevision: fontRev) { c in
+                c.gameWindow(0, 0, c.width, c.height, lit: false)
+            }
         )
-        .padding(.horizontal, 20)
+        .shadow(color: .black.opacity(0.75), radius: 18, y: 8)
 
         ZStack {
-            Color.black.opacity(0.72)
+            Color.black.opacity(0.68)
                 .ignoresSafeArea()
                 .contentShape(Rectangle())
 
@@ -1163,6 +1133,22 @@ struct RootView: View {
         }
     }
 
+    private func ctPixelText(
+        _ text: String,
+        palette: (UInt32, UInt32, UInt32),
+        pixelSize: CGFloat,
+        fontRev: Int
+    ) -> some View {
+        CTPixelSurface(pixelSize: pixelSize, fontRevision: fontRev) { c in
+            let font = CTPixelFont.shared
+            let tw = font.measure(text)
+            let x = max(0, (c.width - tw) / 2)
+            let y = max(0, (c.height - font.lineHeight) / 2)
+            font.drawGame(text, at: x, y: y, palette: palette, into: &c)
+        }
+        .allowsHitTesting(false)
+    }
+
     private func controlRow(_ key: String, _ desc: String) -> some View {
         HStack {
             Text(key).font(.system(size: 13, weight: .semibold, design: .monospaced))
@@ -1170,5 +1156,40 @@ struct RootView: View {
             Text(desc).font(.system(size: 13)).foregroundStyle(.secondary)
                 .multilineTextAlignment(.trailing)
         }
+    }
+}
+
+/// Chrono Trigger stone-framed pixel-art dialog button matching the companion & touch deck.
+private struct CTPixelDialogButton: View {
+    let title: String
+    let accent: Bool
+    let fontRev: Int
+    let action: () -> Void
+
+    @State private var isPressed = false
+
+    var body: some View {
+        CTPixelSurface(pixelSize: 1.5, fontRevision: fontRev) { c in
+            let lit = isPressed || accent
+            c.gameWindow(0, 0, c.width, c.height, lit: lit, pressed: isPressed, accent: accent)
+            let font = CTPixelFont.shared
+            let tw = font.measure(title)
+            let x = max(4, (c.width - tw) / 2)
+            let y = max(3, (c.height - font.lineHeight) / 2 + (isPressed ? 1 : 0))
+            let pal = accent ? CTTheme.textGold : CTTheme.textWhite
+            font.drawGame(title, at: x, y: y, palette: pal, into: &c)
+        }
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { value in
+                    isPressed = value.location.x >= 0 && value.location.y >= 0
+                }
+                .onEnded { value in
+                    let inside = value.location.x >= -12 && value.location.y >= -12
+                    isPressed = false
+                    if inside { action() }
+                }
+        )
     }
 }
