@@ -585,35 +585,54 @@ void dsp_write(Dsp* dsp, uint8_t adr, uint8_t val) {
 }
 
 void dsp_getSamples(Dsp* dsp, int16_t* sampleData, int samplesPerFrame) {
-  // Resample one real-time frame of DSP audio (32040 / 60 = 534 samples NTSC) at exact constant pitch.
-  const double nominal = dsp->apu->snes->palTiming ? 640.8 : 534.0;
+  // Resample one real-time frame of DSP audio at exact constant pitch.
+  // NTSC non-interlace alternates 357368 (even) and 357364 (odd) master cycles -> avg 357366,
+  // giving 533.997011484 DSP samples/frame so 1x playback never drifts or triggers top-ups.
+  const double nominal = dsp->apu->snes->palTiming
+      ? 640.8
+      : (357366.0 * (32040.0 / (1364.0 * 262.0 * 60.0)));
+  const double cushion = 2.0; // guarantees i0 + 1 < sampleOffset for linear interpolation
   double avail = (double)dsp->sampleOffset - dsp->sampleRead;
 
   // Resync after reset, state load, or a muted song-upload burst without bending pitch.
-  if(avail < 0.0 || avail > nominal * 2.5) {
-    dsp->sampleRead = (double)dsp->sampleOffset - nominal;
+  if(avail < 0.0 || avail > nominal * 2.5 || (dsp->mute && avail > nominal + cushion + 16.0)) {
+    dsp->sampleRead = (double)dsp->sampleOffset - nominal - cushion;
     if(dsp->sampleRead < 0.0) dsp->sampleRead = 0.0;
     avail = (double)dsp->sampleOffset - dsp->sampleRead;
   }
 
-  // Only top up if a genuinely short tick (e.g. FF budget exit) produced less than one full frame.
-  // Normal 1x frames produce 534.0 samples, so this never triggers during standard gameplay.
-  if(avail < nominal - 0.5) {
-    int missing = (int)(nominal - avail + 0.5);
+  // Only top up if a genuinely short tick (e.g. boot frame or FF budget exit) produced less than
+  // one full frame + 1 interpolation sample. Normal 1x frames stay right at nominal + cushion.
+  if(avail < nominal + 1.0) {
+    int missing = (int)(nominal + cushion - avail + 0.999);
     if(missing > 0) {
       apu_runCycles(dsp->apu, missing * 32);
       avail = (double)dsp->sampleOffset - dsp->sampleRead;
     }
   }
 
-  // Always step at exact nominal rate (zero pitch warping on room/menu transitions).
-  const double adder = nominal / (double)samplesPerFrame;
+  // Imperceptibly absorb small excess from FF handshake bursts (<= +0.15% / 2.5 cents) so avail
+  // stays near nominal + cushion without audible pitch wobble or sudden skips.
+  double wanted = nominal;
+  double excess = avail - (nominal + cushion + 4.0);
+  if(excess > 0.0) {
+    double trim = excess * 0.015;
+    if(trim > 0.8) trim = 0.8;
+    wanted += trim;
+  }
+
+  const double adder = wanted / (double)samplesPerFrame;
+  const uint64_t maxIdx = dsp->sampleOffset > 0 ? dsp->sampleOffset - 1 : 0;
   double location = dsp->sampleRead;
   for(int i = 0; i < samplesPerFrame; i++) {
     uint64_t i0 = (uint64_t)location;
+    if(i0 > maxIdx) i0 = maxIdx;
+    uint64_t i1 = i0 < maxIdx ? i0 + 1 : maxIdx;
     double frac = location - (double)i0;
+    if(frac < 0.0) frac = 0.0;
+    if(frac > 1.0) frac = 1.0;
     uint32_t idx0 = (uint32_t)(i0 & 0xfff) * 2;
-    uint32_t idx1 = (uint32_t)((i0 + 1) & 0xfff) * 2;
+    uint32_t idx1 = (uint32_t)(i1 & 0xfff) * 2;
     int l0 = dsp->sampleBuffer[idx0];
     int l1 = dsp->sampleBuffer[idx1];
     int r0 = dsp->sampleBuffer[idx0 + 1];

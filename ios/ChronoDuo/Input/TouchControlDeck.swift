@@ -225,6 +225,7 @@ struct TouchAnalogStickView: UIViewRepresentable {
     let isAutoRun: Bool
     var restTopInset: CGFloat = 0
     var restBottomInset: CGFloat = 0
+    var restYFromBottom: CGFloat? = nil
     let onChange: (CTButton, Bool) -> Void
 
     func makeUIView(context: Context) -> AnalogStickUIView {
@@ -232,6 +233,7 @@ struct TouchAnalogStickView: UIViewRepresentable {
         v.isAutoRun = isAutoRun
         v.restTopInset = restTopInset
         v.restBottomInset = restBottomInset
+        v.restYFromBottom = restYFromBottom
         v.onChange = onChange
         return v
     }
@@ -242,9 +244,10 @@ struct TouchAnalogStickView: UIViewRepresentable {
             uiView.isAutoRun = isAutoRun
             needsRedraw = true
         }
-        if uiView.restTopInset != restTopInset || uiView.restBottomInset != restBottomInset {
+        if uiView.restTopInset != restTopInset || uiView.restBottomInset != restBottomInset || uiView.restYFromBottom != restYFromBottom {
             uiView.restTopInset = restTopInset
             uiView.restBottomInset = restBottomInset
+            uiView.restYFromBottom = restYFromBottom
             needsRedraw = true
         }
         if needsRedraw { uiView.setNeedsDisplay() }
@@ -255,6 +258,7 @@ struct TouchAnalogStickView: UIViewRepresentable {
         var isAutoRun = false
         var restTopInset: CGFloat = 0
         var restBottomInset: CGFloat = 0
+        var restYFromBottom: CGFloat? = nil
         var onChange: ((CTButton, Bool) -> Void)?
 
         private var activeTouch: UITouch?
@@ -303,7 +307,13 @@ struct TouchAnalogStickView: UIViewRepresentable {
 
             var c = CTPixelCanvas(width: pw, height: ph)
 
-            let restY = restTopInset + max(0, rect.height - restTopInset - restBottomInset) * 0.5
+            let restY: CGFloat
+            if let fromBottom = restYFromBottom {
+                let edgePad = wellRadius + 8
+                restY = max(edgePad, min(rect.height - edgePad, rect.height - fromBottom))
+            } else {
+                restY = restTopInset + max(0, rect.height - restTopInset - restBottomInset) * 0.5
+            }
             let cx = Int(((engaged ? stickCenter.x : rect.midX) * sx).rounded())
             let cy = Int(((engaged ? stickCenter.y : restY) * sy).rounded())
             let r = max(8, Int((wellRadius * min(sx, sy)).rounded()))

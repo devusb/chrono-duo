@@ -453,7 +453,8 @@ struct RootView: View {
                         TouchAnalogStickView(
                             isAutoRun: session.autoRun,
                             restTopInset: 6,
-                            restBottomInset: flankBottomPad
+                            restBottomInset: flankBottomPad,
+                            restYFromBottom: round(size.height * 0.202)
                         ) { btn, down in
                             session.gamepad.setButton(btn, down: down)
                         }

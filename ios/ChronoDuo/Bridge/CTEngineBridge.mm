@@ -28,8 +28,12 @@ struct AudioRing {
     int16_t buf[kAudioRingCapacity * 2] = {};
     std::atomic<uint64_t> writePos{0};
     std::atomic<uint64_t> readPos{0};
+    std::atomic<bool> priming{true};
 
-    void clear() { readPos.store(writePos.load(std::memory_order_relaxed), std::memory_order_release); }
+    void clear() {
+        priming.store(true, std::memory_order_release);
+        readPos.store(writePos.load(std::memory_order_relaxed), std::memory_order_release);
+    }
 
     int64_t availableFrames() const {
         return static_cast<int64_t>(writePos.load(std::memory_order_acquire) - readPos.load(std::memory_order_acquire));
@@ -39,15 +43,25 @@ struct AudioRing {
         uint64_t w = writePos.load(std::memory_order_relaxed);
         uint64_t r = readPos.load(std::memory_order_acquire);
         size_t freeSpace = kAudioRingCapacity - static_cast<size_t>(w - r);
-        if (frames > freeSpace) readPos.store(r + (frames - freeSpace), std::memory_order_release);
+        if (frames > freeSpace) {
+            r += (frames - freeSpace);
+            readPos.store(r, std::memory_order_release);
+        }
         size_t idx = static_cast<size_t>(w & kAudioRingMask);
         size_t first = std::min(frames, kAudioRingCapacity - idx);
         std::memcpy(&buf[idx * 2], interleaved, first * 2 * sizeof(int16_t));
         if (frames > first) std::memcpy(&buf[0], interleaved + first * 2, (frames - first) * 2 * sizeof(int16_t));
-        writePos.store(w + frames, std::memory_order_release);
+        uint64_t newW = w + frames;
+        writePos.store(newW, std::memory_order_release);
+        if (priming.load(std::memory_order_relaxed) && (newW - r) >= kFramesPerTick * 3) {
+            priming.store(false, std::memory_order_release);
+        }
     }
 
     size_t pull(float *left, float *right, size_t frames) {
+        if (priming.load(std::memory_order_acquire)) {
+            return 0;
+        }
         uint64_t w = writePos.load(std::memory_order_acquire);
         uint64_t r = readPos.load(std::memory_order_relaxed);
         size_t take = std::min(frames, static_cast<size_t>(w - r));
@@ -933,14 +947,14 @@ NSString *ns(const std::string &s) { return [NSString stringWithUTF8String:s.c_s
         };
 
         // Target ~4 frames (67 ms) in the ring buffer to absorb Bluetooth/AirPods IO bursts.
-        // Keep exact 0.0% pitch inside a generous +-600-frame deadband; outside it, nudge gently (+-0.25% max).
+        // Keep exact 0.0% pitch inside a generous +-600-frame deadband; outside it, nudge gently.
         int n = kFramesPerTick;
         int64_t fill = _audioRing.availableFrames();
         int64_t err = kFramesPerTick * 4 - fill;
         if (err > 600) {
-            n += static_cast<int>(std::min<int64_t>(2, (err - 600) / 300 + 1));
+            n += static_cast<int>(std::min<int64_t>(4, (err - 600) / 300 + 1));
         } else if (err < -600) {
-            n -= static_cast<int>(std::min<int64_t>(2, (-err - 600) / 300 + 1));
+            n -= static_cast<int>(std::min<int64_t>(4, (-err - 600) / 300 + 1));
         }
 
         {
