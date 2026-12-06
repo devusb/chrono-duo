@@ -260,6 +260,7 @@ final class EmulatorSession {
     var presentRomPicker = false
     var presentSaveImporter = false
     var presentQuickMenu = false
+    var presentResumePrompt = false
     var statusBanner: String? = nil
     var stateSlotsUsed: [Bool] = [false, false, false]
 
@@ -452,21 +453,48 @@ final class EmulatorSession {
         bridge.setHideBattleHud(effectiveHideBattleHud)
         appliedExtraColumns = -1
         updateTopExtraColumns()
-        if bridge.resumeAvailable() && bridge.resumeSuspended() {
-            showBanner("Picked up where you left off.")
-        }
+        let hasResume = bridge.resumeAvailable()
         if let font = bridge.copyFontData() { CTPixelFont.shared.load(from: font) }
         topWidth = bridge.topWidth
         topHeight = bridge.topHeight
         isRunning = true
-        isPaused = false
         romError = nil
         refreshStateSlots()
         noteInputActivity()
-        UIApplication.shared.isIdleTimerDisabled = true
-        audio.start()
+        if hasResume {
+            // Wait for the user to choose Continue vs. Start New Game before running frames or audio.
+            presentResumePrompt = true
+            isPaused = true
+            bridge.setPaused(true)
+            UIApplication.shared.isIdleTimerDisabled = false
+        } else {
+            presentResumePrompt = false
+            isPaused = false
+            UIApplication.shared.isIdleTimerDisabled = true
+            audio.start()
+        }
         startDisplayLink()
         return true
+    }
+
+    func chooseResumeContinue() {
+        guard isRunning else { return }
+        presentResumePrompt = false
+        let ok = bridge.resumeSuspended()
+        haptics.play(.click)
+        setPaused(false)
+        noteInputActivity()
+        if ok { showBanner("Picked up where you left off.") }
+    }
+
+    func chooseStartNewGame() {
+        guard isRunning else { return }
+        presentResumePrompt = false
+        bridge.discardResume()
+        bridge.resetGame()
+        haptics.play(.click)
+        setPaused(false)
+        noteInputActivity()
     }
 
     func stopEmulation() {
@@ -476,6 +504,7 @@ final class EmulatorSession {
         bridge.stop()
         isRunning = false
         isPaused = false
+        presentResumePrompt = false
         game = nil
         UIApplication.shared.isIdleTimerDisabled = false
     }
@@ -489,8 +518,10 @@ final class EmulatorSession {
         }
         switch phase {
         case .active:
-            setPaused(false)
-            noteInputActivity()
+            if !presentResumePrompt {
+                setPaused(false)
+                noteInputActivity()
+            }
         case .inactive, .background:
             setPaused(true)
         @unknown default:

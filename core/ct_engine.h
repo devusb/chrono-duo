@@ -126,6 +126,7 @@ class Engine {
   void suspend();                     // flush + resume snapshot
   bool resumeAvailable() const;
   bool resume();                      // load the resume snapshot (deleted after use)
+  void discardResume();               // delete any pending resume snapshot without touching SRAM
   bool saveState(int slot);
   bool loadState(int slot);
   bool hasState(int slot) const;

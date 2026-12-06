@@ -902,6 +902,10 @@ bool Engine::resume() {
   return ok;
 }
 
+void Engine::discardResume() {
+  std::remove(statePath(-1).c_str());
+}
+
 bool Engine::hasState(int slot) const { return fileExists(statePath(slot)); }
 
 bool Engine::saveState(int slot) {

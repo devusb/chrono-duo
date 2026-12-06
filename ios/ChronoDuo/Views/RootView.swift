@@ -57,6 +57,15 @@ struct RootView: View {
                     compactPortraitLayout(size: size, topInset: topInset)
                 }
 
+                if session.presentResumePrompt {
+                    resumePromptOverlay(
+                        size: size,
+                        isUnfoldedInner: isUnfoldedInner,
+                        isLandscape: isLandscape
+                    )
+                    .transition(.opacity)
+                }
+
                 if let banner = session.statusBanner {
                     VStack {
                         Text(banner)
@@ -1035,6 +1044,121 @@ struct RootView: View {
         }
         .preferredColorScheme(.dark)
         .presentationDetents([.medium, .large])
+    }
+
+    @ViewBuilder
+    private func resumePromptOverlay(size: CGSize, isUnfoldedInner: Bool, isLandscape: Bool) -> some View {
+        let card = VStack(spacing: 16) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(Color(red: 0.14, green: 0.16, blue: 0.24))
+                    .frame(width: 52, height: 52)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .stroke(Color(red: 0.96, green: 0.77, blue: 0.26).opacity(0.75), lineWidth: 1.5)
+                    )
+                Image(systemName: "clock.arrow.circlepath")
+                    .font(.system(size: 24, weight: .semibold))
+                    .foregroundStyle(Color(red: 0.96, green: 0.77, blue: 0.26))
+            }
+
+            VStack(spacing: 6) {
+                Text("Welcome Back")
+                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                Text("Continue from where you left off, or start a new game from the title screen?")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Color(white: 0.76))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            VStack(spacing: 10) {
+                Button {
+                    session.chooseResumeContinue()
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 14, weight: .bold))
+                        Text("Continue Where I Left Off")
+                            .font(.system(size: 15, weight: .bold))
+                    }
+                    .foregroundStyle(.black)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 13)
+                    .background(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(Color(red: 0.96, green: 0.77, blue: 0.26))
+                    )
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    session.chooseStartNewGame()
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "arrow.counterclockwise")
+                            .font(.system(size: 14, weight: .semibold))
+                        Text("Start New Game")
+                            .font(.system(size: 15, weight: .semibold))
+                    }
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(Color.white.opacity(0.10))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .stroke(Color.white.opacity(0.18), lineWidth: 1)
+                            )
+                    )
+                }
+                .buttonStyle(.plain)
+            }
+
+            Text("Your in-game saves are kept safe.")
+                .font(.system(size: 11))
+                .foregroundStyle(Color(white: 0.55))
+        }
+        .padding(22)
+        .frame(maxWidth: 320)
+        .background(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(Color(red: 0.10, green: 0.11, blue: 0.16).opacity(0.97))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .stroke(Color.white.opacity(0.16), lineWidth: 1)
+                )
+                .shadow(color: .black.opacity(0.6), radius: 24, y: 10)
+        )
+        .padding(.horizontal, 20)
+
+        ZStack {
+            Color.black.opacity(0.72)
+                .ignoresSafeArea()
+                .contentShape(Rectangle())
+
+            if isUnfoldedInner && !isLandscape {
+                let upperH = floor((size.height - duoHingeGap) * 0.5)
+                let lowerH = size.height - duoHingeGap - upperH
+                VStack(spacing: 0) {
+                    Spacer().frame(height: upperH + duoHingeGap)
+                    ZStack { card }
+                        .frame(width: size.width, height: lowerH)
+                }
+            } else if isUnfoldedInner && isLandscape {
+                let leftW = floor((size.width - duoHingeGap) * 0.5)
+                let rightW = size.width - duoHingeGap - leftW
+                HStack(spacing: 0) {
+                    Spacer().frame(width: leftW + duoHingeGap)
+                    ZStack { card }
+                        .frame(width: rightW, height: size.height)
+                }
+            } else {
+                card
+            }
+        }
     }
 
     private func controlRow(_ key: String, _ desc: String) -> some View {

@@ -170,6 +170,7 @@ typedef void (^CTTopFrameBlock)(const uint32_t *pixels,
 - (BOOL)hasStateSlot:(NSInteger)slot;
 - (BOOL)resumeAvailable;
 - (BOOL)resumeSuspended;
+- (void)discardResume;
 - (void)resetGame;
 
 /// Battery save import: 0 = ok, 1 = not a Chrono Trigger save, 2 = write failed, 3 = read failed.

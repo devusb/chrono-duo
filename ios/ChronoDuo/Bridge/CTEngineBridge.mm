@@ -830,6 +830,11 @@ NSString *ns(const std::string &s) { return [NSString stringWithUTF8String:s.c_s
     return ok;
 }
 
+- (void)discardResume {
+    std::lock_guard<std::mutex> g(_engineLock);
+    if (_engine) _engine->discardResume();
+}
+
 - (void)resetGame {
     std::lock_guard<std::mutex> g(_engineLock);
     [self clearNavLocked];
