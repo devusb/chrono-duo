@@ -60,6 +60,7 @@ struct RootView: View {
                 if session.presentResumePrompt {
                     resumePromptOverlay(
                         size: size,
+                        topInset: topInset,
                         isUnfoldedInner: isUnfoldedInner,
                         isLandscape: isLandscape
                     )
@@ -1047,7 +1048,7 @@ struct RootView: View {
     }
 
     @ViewBuilder
-    private func resumePromptOverlay(size: CGSize, isUnfoldedInner: Bool, isLandscape: Bool) -> some View {
+    private func resumePromptOverlay(size: CGSize, topInset: CGFloat, isUnfoldedInner: Bool, isLandscape: Bool) -> some View {
         let card = VStack(spacing: 16) {
             ZStack {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
@@ -1143,17 +1144,18 @@ struct RootView: View {
                 let upperH = floor((size.height - duoHingeGap) * 0.5)
                 let lowerH = size.height - duoHingeGap - upperH
                 VStack(spacing: 0) {
-                    Spacer().frame(height: upperH + duoHingeGap)
                     ZStack { card }
-                        .frame(width: size.width, height: lowerH)
+                        .padding(.top, topInset)
+                        .frame(width: size.width, height: upperH)
+                    Spacer().frame(height: duoHingeGap + lowerH)
                 }
             } else if isUnfoldedInner && isLandscape {
                 let leftW = floor((size.width - duoHingeGap) * 0.5)
                 let rightW = size.width - duoHingeGap - leftW
                 HStack(spacing: 0) {
-                    Spacer().frame(width: leftW + duoHingeGap)
                     ZStack { card }
-                        .frame(width: rightW, height: size.height)
+                        .frame(width: leftW, height: size.height)
+                    Spacer().frame(width: duoHingeGap + rightW)
                 }
             } else {
                 card
