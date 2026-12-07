@@ -468,7 +468,7 @@ struct RootView: View {
             let singlePadH = round(min(156, max(110, size.height * 0.24)))
 
             HStack(spacing: 0) {
-                // Left dark-stone handheld flank: ••• + Menu, tall SAVE tab, Rewind, thin Start, floating analog stick below
+                // Left dark-stone handheld flank: ••• + Menu, tall PARTY/ITEMS/SAVE tabs, Rewind, thin Start, floating analog stick below
                 VStack(spacing: 8) {
                     VStack(spacing: 8) {
                         HStack(spacing: isSlimFlank ? 4 : 6) {
@@ -483,13 +483,31 @@ struct RootView: View {
                         }
                         .frame(height: utilBtnH)
 
-                        LandscapeTabButton(
-                            "SAVE",
-                            active: compVisible && session.companionTab == .save
-                        ) {
-                            selectLandscapeTab(.save)
+                        VStack(spacing: 6) {
+                            LandscapeTabButton(
+                                "PARTY",
+                                active: compVisible && session.companionTab == .party
+                            ) {
+                                selectLandscapeTab(.party)
+                            }
+                            .frame(height: tabBtnH)
+
+                            LandscapeTabButton(
+                                "ITEMS",
+                                active: compVisible && session.companionTab == .items
+                            ) {
+                                selectLandscapeTab(.items)
+                            }
+                            .frame(height: tabBtnH)
+
+                            LandscapeTabButton(
+                                "SAVE",
+                                active: compVisible && session.companionTab == .save
+                            ) {
+                                selectLandscapeTab(.save)
+                            }
+                            .frame(height: tabBtnH)
                         }
-                        .frame(height: tabBtnH)
 
                         DeckPillButton(
                             "Rewind",
@@ -588,7 +606,7 @@ struct RootView: View {
                 .frame(width: centerW, height: size.height)
                 .background(Color.black)
 
-                // Right dark-stone handheld flank: FF + Comp, Run under FF, tall PARTY/ITEMS/TECH/ORDER tabs, Talk / OK + Back pads
+                // Right dark-stone handheld flank: FF + Comp, Run under FF, tall TECH/ORDER tabs, Talk / OK + Back pads
                 VStack(spacing: 0) {
                     VStack(spacing: 6) {
                         HStack(spacing: isSlimFlank ? 4 : 6) {
@@ -615,22 +633,6 @@ struct RootView: View {
                     }
 
                     VStack(spacing: 6) {
-                        LandscapeTabButton(
-                            "PARTY",
-                            active: compVisible && session.companionTab == .party
-                        ) {
-                            selectLandscapeTab(.party)
-                        }
-                        .frame(height: tabBtnH)
-
-                        LandscapeTabButton(
-                            "ITEMS",
-                            active: compVisible && session.companionTab == .items
-                        ) {
-                            selectLandscapeTab(.items)
-                        }
-                        .frame(height: tabBtnH)
-
                         LandscapeTabButton(
                             "TECH",
                             active: compVisible && session.companionTab == .tech
