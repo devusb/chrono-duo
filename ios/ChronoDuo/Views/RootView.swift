@@ -468,20 +468,32 @@ struct RootView: View {
             let singlePadH = round(min(156, max(110, size.height * 0.24)))
 
             HStack(spacing: 0) {
-                // Left dark-stone handheld flank: ••• + Menu, tall PARTY/ITEMS/SAVE tabs, floating analog stick below
-                VStack(spacing: 8) {
-                    VStack(spacing: 8) {
-                        HStack(spacing: isSlimFlank ? 4 : 6) {
-                            EBIconButton(icon: .more, accessibilityLabel: "Options", pixelSize: pillPx) {
-                                session.presentQuickMenu = true
+                // Left dark-stone handheld flank: ••• + Comp, Menu, tall PARTY/ITEMS/SAVE tabs, floating analog stick below
+                VStack(spacing: 0) {
+                    VStack(spacing: 0) {
+                        VStack(spacing: 6) {
+                            HStack(spacing: isSlimFlank ? 4 : 6) {
+                                EBIconButton(icon: .more, accessibilityLabel: "Options", pixelSize: pillPx) {
+                                    session.presentQuickMenu = true
+                                }
+                                .frame(width: isSlimFlank ? 32 : 38)
+
+                                DeckPillButton(
+                                    "Comp",
+                                    icon: .companion,
+                                    active: compVisible,
+                                    pixelSize: pillPx
+                                ) {
+                                    session.toggleLandscapeCompanion()
+                                }
                             }
-                            .frame(width: isSlimFlank ? 32 : 38)
+                            .frame(height: utilBtnH)
 
                             DeckPillButton("Menu", icon: .menu, active: false, pixelSize: pillPx) {
                                 session.gamepad.pulseButton(.X)
                             }
+                            .frame(height: utilBtnH)
                         }
-                        .frame(height: utilBtnH)
 
                         VStack(spacing: 6) {
                             LandscapeTabButton(
@@ -508,6 +520,7 @@ struct RootView: View {
                             }
                             .frame(height: tabBtnH)
                         }
+                        .padding(.top, 10)
                     }
                     .padding(.leading, hPad + leadingInset)
                     .padding(.trailing, hPad)
@@ -589,7 +602,7 @@ struct RootView: View {
                 .frame(width: centerW, height: size.height)
                 .background(Color.black)
 
-                // Right dark-stone handheld flank: Rew + FF, Run + Comp, tall TECH/ORDER tabs, thin Start, Talk / OK + Back pads
+                // Right dark-stone handheld flank: Rew + FF, Run, tall TECH/ORDER tabs, thin Start, Talk / OK + Back pads
                 VStack(spacing: 0) {
                     VStack(spacing: 6) {
                         HStack(spacing: isSlimFlank ? 4 : 6) {
@@ -609,19 +622,8 @@ struct RootView: View {
                         }
                         .frame(height: utilBtnH)
 
-                        HStack(spacing: isSlimFlank ? 4 : 6) {
-                            DeckPillButton("Run", icon: .run, active: session.autoRun, pixelSize: pillPx) {
-                                session.toggleAutoRun()
-                            }
-
-                            DeckPillButton(
-                                "Comp",
-                                icon: .companion,
-                                active: compVisible,
-                                pixelSize: pillPx
-                            ) {
-                                session.toggleLandscapeCompanion()
-                            }
+                        DeckPillButton("Run", icon: .run, active: session.autoRun, pixelSize: pillPx) {
+                            session.toggleAutoRun()
                         }
                         .frame(height: utilBtnH)
                     }
@@ -968,19 +970,34 @@ struct RootView: View {
             let isHybrid = session.controlMode == .hybrid
 
             HStack(spacing: 0) {
-                // Left dark-stone flank
-                VStack(spacing: 8) {
-                    HStack(spacing: 4) {
-                        EBIconButton(icon: .more, accessibilityLabel: "Options", pixelSize: pillPx) {
-                            session.presentQuickMenu = true
-                        }
-                        .frame(width: 32)
+                // Left dark-stone flank: ••• + Comp, Menu, analog stick below
+                VStack(spacing: 5) {
+                    VStack(spacing: 5) {
+                        HStack(spacing: 4) {
+                            EBIconButton(icon: .more, accessibilityLabel: "Options", pixelSize: 1.1) {
+                                session.presentQuickMenu = true
+                            }
+                            .frame(width: 32)
 
-                        DeckPillButton("Menu", icon: .menu, active: false, pixelSize: pillPx) {
+                            DeckPillButton(
+                                "Comp",
+                                icon: .companion,
+                                active: companionVisible,
+                                pixelSize: 1.1
+                            ) {
+                                withAnimation(.easeInOut(duration: 0.16)) {
+                                    showCompactCompanion.toggle()
+                                }
+                                session.noteInputActivity()
+                            }
+                        }
+                        .frame(height: 28)
+
+                        DeckPillButton("Menu", icon: .menu, active: false, pixelSize: 1.1) {
                             session.gamepad.pulseButton(.X)
                         }
+                        .frame(height: 28)
                     }
-                    .frame(height: 30)
                     .padding(.leading, hPad + leadingInset)
                     .padding(.trailing, hPad)
 
@@ -1053,7 +1070,7 @@ struct RootView: View {
                 }
                 .frame(width: gameW, height: size.height)
 
-                // Right dark-stone flank
+                // Right dark-stone flank: Rew + FF, Run, thin Start, Talk / OK + Back
                 VStack(spacing: 5) {
                     HStack(spacing: 4) {
                         DeckPillButton(
@@ -1072,22 +1089,8 @@ struct RootView: View {
                     }
                     .frame(height: 28)
 
-                    HStack(spacing: 4) {
-                        DeckPillButton("Run", icon: .run, active: session.autoRun, pixelSize: 1.1) {
-                            session.toggleAutoRun()
-                        }
-
-                        DeckPillButton(
-                            "Comp",
-                            icon: .companion,
-                            active: companionVisible,
-                            pixelSize: 1.1
-                        ) {
-                            withAnimation(.easeInOut(duration: 0.16)) {
-                                showCompactCompanion.toggle()
-                            }
-                            session.noteInputActivity()
-                        }
+                    DeckPillButton("Run", icon: .run, active: session.autoRun, pixelSize: 1.1) {
+                        session.toggleAutoRun()
                     }
                     .frame(height: 28)
 
