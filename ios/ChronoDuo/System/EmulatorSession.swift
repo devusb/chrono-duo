@@ -135,6 +135,7 @@ final class EmulatorSession {
     }
 
     var useCoverPortrait43: Bool { isCompactPortrait && coverPortrait43 }
+    var is43Mode: Bool { !widescreen || useCoverPortrait43 }
     var effectiveHideBattleHud: Bool {
         hideBattleHud && !isCompactLandscape && !(isUnfoldedLandscape && !showLandscapeCompanion)
     }
@@ -347,7 +348,7 @@ final class EmulatorSession {
     }
 
     var topAspectRatio: CGFloat {
-        if useCoverPortrait43 { return 4.0 / 3.0 }
+        if is43Mode { return 4.0 / 3.0 }
         return CGFloat(max(1, topWidth)) / CGFloat(max(1, topHeight))
     }
 
