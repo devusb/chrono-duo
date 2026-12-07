@@ -409,28 +409,70 @@ struct CTPixelCanvas {
         bg: UInt32,
         border: UInt32,
         outer: UInt32 = CTTheme.hexBarBg,
-        doubleEdge: Bool = true
+        doubleEdge: Bool = true,
+        bottomRightRadius: Int = 0
     ) {
         let lit = bg == CTTheme.hexPanelHi
-        gameWindow(x, y, w, h, lit: lit, pressed: lit, accent: border == CTTheme.hexAccent)
+        gameWindow(
+            x, y, w, h,
+            lit: lit,
+            pressed: lit,
+            accent: border == CTTheme.hexAccent,
+            bottomRightRadius: bottomRightRadius
+        )
     }
 
     /// The game's grey menu window: silver bevel frame around a stone-textured fill.
     /// `lit` is the focused window (light stone); others are dark.
-    mutating func gameWindow(_ x: Int, _ y: Int, _ w: Int, _ h: Int, lit: Bool, pressed: Bool = false, accent: Bool = false) {
+    mutating func gameWindow(
+        _ x: Int,
+        _ y: Int,
+        _ w: Int,
+        _ h: Int,
+        lit: Bool,
+        pressed: Bool = false,
+        accent: Bool = false,
+        bottomRightRadius: Int = 0
+    ) {
         guard w > 6, h > 6 else { return }
         stone(x + 3, y + 3, w - 6, h - 6, palette: lit ? CTTheme.stoneLight : CTTheme.stoneDark, brighten: pressed)
         let hi = accent ? CTTheme.hexAccent : CTTheme.frameHi
         let light = accent ? CTTheme.hexAccent : CTTheme.frameLight
+        let mid = accent ? CTTheme.hexAccent : CTTheme.frameMid
         // outer dark line
         fill(x, y, w, 1, color: CTTheme.frameDark); fill(x, y + h - 1, w, 1, color: CTTheme.frameDark)
         fill(x, y, 1, h, color: CTTheme.frameDark); fill(x + w - 1, y, 1, h, color: CTTheme.frameDark)
         // silver body (highlight on top/left, mid on bottom/right)
         fill(x + 1, y + 1, w - 2, 1, color: hi); fill(x + 1, y + 1, 1, h - 2, color: light)
-        fill(x + 1, y + h - 2, w - 2, 1, color: CTTheme.frameMid); fill(x + w - 2, y + 1, 1, h - 2, color: CTTheme.frameMid)
+        fill(x + 1, y + h - 2, w - 2, 1, color: mid); fill(x + w - 2, y + 1, 1, h - 2, color: mid)
         // inner dark line
         fill(x + 2, y + 2, w - 4, 1, color: CTTheme.frameDark); fill(x + 2, y + h - 3, w - 4, 1, color: CTTheme.frameDark)
         fill(x + 2, y + 2, 1, h - 4, color: CTTheme.frameDark); fill(x + w - 3, y + 2, 1, h - 4, color: CTTheme.frameDark)
+
+        // Optional stepped pixel rounded bottom-right corner (hugs display hardware corners).
+        let r = min(bottomRightRadius, min(w / 2, h / 2))
+        if r >= 4 {
+            let cx = x + w - 1 - r
+            let cy = y + h - 1 - r
+            let darkP = Self.pack(CTTheme.frameDark)
+            let midP = Self.pack(mid)
+            let rf = Double(r)
+            for py in cy..<(y + h) {
+                for px in cx..<(x + w) {
+                    guard px >= 0, px < width, py >= 0, py < height else { continue }
+                    let dist = hypot(Double(px - cx), Double(py - cy))
+                    if dist > rf + 0.35 {
+                        pixels[py * width + px] = 0
+                    } else if dist > rf - 0.75 {
+                        pixels[py * width + px] = darkP
+                    } else if dist > rf - 1.75 {
+                        pixels[py * width + px] = midP
+                    } else if dist > rf - 2.75 {
+                        pixels[py * width + px] = darkP
+                    }
+                }
+            }
+        }
     }
 
     /// Mottled stone texture like the game's window and menu backgrounds (deterministic per pixel).

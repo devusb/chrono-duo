@@ -647,7 +647,7 @@ struct RootView: View {
                             }
                             .frame(height: actionPadH)
 
-                            DeckMomentaryButton(title: "Back", subtitle: nil, accent: false, isCompact: isSlimFlank) { down in
+                            DeckMomentaryButton(title: "Back", subtitle: nil, accent: false, isCompact: isSlimFlank, bottomRightRadius: 24) { down in
                                 session.gamepad.setButton(.B, down: down)
                             }
                             .frame(height: actionPadH)
@@ -1078,7 +1078,7 @@ struct RootView: View {
                                 }
                                 .frame(height: padH)
 
-                                DeckMomentaryButton(title: "Back", subtitle: nil, accent: false, isCompact: true) { down in
+                                DeckMomentaryButton(title: "Back", subtitle: nil, accent: false, isCompact: true, bottomRightRadius: 24) { down in
                                     session.gamepad.setButton(.B, down: down)
                                 }
                                 .frame(height: padH)

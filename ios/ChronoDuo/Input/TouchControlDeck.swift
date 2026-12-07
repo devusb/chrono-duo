@@ -524,6 +524,7 @@ struct DeckMomentaryButton: UIViewRepresentable {
     var subtitle: String? = nil
     let accent: Bool
     let isCompact: Bool
+    var bottomRightRadius: CGFloat = 0
     let onChange: (Bool) -> Void
 
     func makeUIView(context: Context) -> MomentaryUIView {
@@ -532,6 +533,7 @@ struct DeckMomentaryButton: UIViewRepresentable {
         v.subtitle = subtitle
         v.accent = accent
         v.isCompact = isCompact
+        v.bottomRightRadius = bottomRightRadius
         v.fontRevision = CTPixelFont.shared.revision
         v.onChange = onChange
         return v
@@ -543,11 +545,13 @@ struct DeckMomentaryButton: UIViewRepresentable {
             || uiView.subtitle != subtitle
             || uiView.accent != accent
             || uiView.isCompact != isCompact
+            || uiView.bottomRightRadius != bottomRightRadius
             || uiView.fontRevision != rev
         uiView.title = title
         uiView.subtitle = subtitle
         uiView.accent = accent
         uiView.isCompact = isCompact
+        uiView.bottomRightRadius = bottomRightRadius
         uiView.fontRevision = rev
         uiView.onChange = onChange
         if changed {
@@ -560,6 +564,7 @@ struct DeckMomentaryButton: UIViewRepresentable {
         var subtitle: String?
         var accent = false
         var isCompact = false
+        var bottomRightRadius: CGFloat = 0
         var fontRevision = 0
         var onChange: ((Bool) -> Void)?
 
@@ -599,8 +604,9 @@ struct DeckMomentaryButton: UIViewRepresentable {
                 ? (isDown ? CTTheme.hexAccent : CTTheme.hexBorder)
                 : (isDown ? CTTheme.hexBorder : CTTheme.hexDim)
 
+            let brRadiusPx = bottomRightRadius > 0 ? Int((bottomRightRadius / pixelSize).rounded()) : 0
             var c = CTPixelCanvas(width: pw, height: ph)
-            c.panel(0, 0, pw, ph, bg: fillHex, border: borderHex, doubleEdge: false)
+            c.panel(0, 0, pw, ph, bg: fillHex, border: borderHex, doubleEdge: false, bottomRightRadius: brRadiusPx)
 
             let font = CTPixelFont.shared
             let titleScale = 1
