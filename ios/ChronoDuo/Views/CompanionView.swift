@@ -347,8 +347,6 @@ private struct CompanionRenderer {
             contentH = drawTech(&content, g, hits: &contentHits)
         case .order:
             contentH = drawOrder(&content, g, hits: &contentHits)
-        case .config:
-            contentH = drawConfig(&content, hits: &contentHits)
         case .save:
             contentH = drawSave(&content, g, hits: &contentHits)
         }
@@ -878,81 +876,6 @@ private struct CompanionRenderer {
              topBottom + (btnH - 8) / 2, CTTheme.textGold)
         hits.append(HitRegion(x: 0, y: topBottom, w: width, h: btnH, action: .openGameMenu))
         return topBottom + btnH
-    }
-
-    // MARK: Config (Interactive Settings)
-
-    private func drawConfig(_ c: inout CTPixelCanvas, hits: inout [HitRegion]) -> Int {
-        let rowH = inset + 8 + 7
-        var y = 0
-
-        func optionRow(_ title: String, choices: [(String, Bool, HitAction)]) {
-            let labelW = min(width * 34 / 100, 12 * 8 + inset * 2)
-            c.gameWindow(0, y, labelW, rowH, lit: false)
-            text(&c, fit(title, chars(forWidth: labelW)), inset, y + (rowH - 8) / 2, CTTheme.textGrey)
-            let remW = width - labelW
-            let bw = remW / max(1, choices.count)
-            for (i, ch) in choices.enumerated() {
-                let bx = labelW + i * bw
-                let cw = i == choices.count - 1 ? width - bx : bw
-                c.gameWindow(bx, y, cw, rowH, lit: ch.1, accent: ch.1)
-                let s = fit(ch.0, chars(forWidth: cw))
-                text(&c, s, bx + (cw - font.measure(s)) / 2, y + (rowH - 8) / 2, ch.1 ? CTTheme.textGold : CTTheme.textWhite)
-                hits.append(HitRegion(x: bx, y: y, w: cw, h: rowH, action: ch.2))
-            }
-            y += rowH
-        }
-
-        optionRow("CONTROLS", choices: [
-            ("HYBRID", controlMode == .hybrid, .setControlMode(.hybrid)),
-            ("TOUCH", controlMode == .touchScreen, .setControlMode(.touchScreen)),
-            ("PAD", controlMode == .touchPad, .setControlMode(.touchPad)),
-        ])
-        optionRow("FAST-FWD", choices: [
-            ("2X", fastForwardSpeed == 2, .setFastForwardSpeed(2)),
-            ("3X", fastForwardSpeed == 3, .setFastForwardSpeed(3)),
-            ("4X", fastForwardSpeed == 4, .setFastForwardSpeed(4)),
-            ("6X", fastForwardSpeed == 6, .setFastForwardSpeed(6)),
-        ])
-        optionRow("WIDESCRN", choices: [
-            ("ON", widescreen, .setWidescreen(true)),
-            ("OFF", !widescreen, .setWidescreen(false)),
-        ])
-        optionRow("CVR 4:3", choices: [
-            ("ON", coverPortrait43, .setCoverPortrait43(true)),
-            ("OFF", !coverPortrait43, .setCoverPortrait43(false)),
-        ])
-        optionRow("BTL HUD", choices: [
-            ("HIDE", hideBattleHud, .setHideBattleHud(true)),
-            ("SHOW", !hideBattleHud, .setHideBattleHud(false)),
-        ])
-        optionRow("CRT", choices: CRTFilter.allCases.map { ($0.shortLabel, crtFilter == $0, .setCRTFilter($0)) })
-        optionRow("AUTO RUN", choices: [
-            ("ON", autoRun, .setAutoRun(true)),
-            ("OFF", !autoRun, .setAutoRun(false)),
-        ])
-        optionRow("ENEMY HP", choices: [
-            ("SHOW", revealEnemyHP, .setRevealEnemyHP(true)),
-            ("HIDE", !revealEnemyHP, .setRevealEnemyHP(false)),
-        ])
-        optionRow("SCREENS", choices: [
-            ("GAME TOP", !swapScreens, .setSwapScreens(false)),
-            ("SWAPPED", swapScreens, .setSwapScreens(true)),
-        ])
-
-        // Bottom row: open full game settings / iOS options sheet
-        let halfW = width / 2
-        c.gameWindow(0, y, halfW, rowH, lit: false)
-        let gLabel = fit("GAME CONFIG (X)", chars(forWidth: halfW))
-        text(&c, gLabel, (halfW - font.measure(gLabel)) / 2, y + (rowH - 8) / 2, CTTheme.textWhite)
-        hits.append(HitRegion(x: 0, y: y, w: halfW, h: rowH, action: .openGameMenu))
-
-        c.gameWindow(halfW, y, width - halfW, rowH, lit: false)
-        let mLabel = fit("ROM / IMPORT / RESET", chars(forWidth: width - halfW))
-        text(&c, mLabel, halfW + (width - halfW - font.measure(mLabel)) / 2, y + (rowH - 8) / 2, CTTheme.textGold)
-        hits.append(HitRegion(x: halfW, y: y, w: width - halfW, h: rowH, action: .openQuickMenu))
-        y += rowH
-        return y
     }
 
     // MARK: Save & Journey

@@ -122,6 +122,7 @@ typedef void (^CTTopFrameBlock)(const uint32_t *pixels,
 @property (nonatomic, readonly) float walkTargetNormX;
 @property (nonatomic, readonly) float walkTargetNormY;
 @property (nonatomic, readonly) NSInteger stillSeconds;
+@property (nonatomic, readonly) NSInteger rewindCount;
 @property (nonatomic, readonly) uint64_t topGeneration;
 @property (nonatomic, readonly) uint64_t snapshotGeneration;
 
@@ -171,6 +172,7 @@ typedef void (^CTTopFrameBlock)(const uint32_t *pixels,
 - (BOOL)resumeAvailable;
 - (BOOL)resumeSuspended;
 - (void)discardResume;
+- (BOOL)rewind;
 - (void)resetGame;
 
 /// Battery save import: 0 = ok, 1 = not a Chrono Trigger save, 2 = write failed, 3 = read failed.

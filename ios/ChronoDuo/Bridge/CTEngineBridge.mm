@@ -185,6 +185,8 @@ NSString *ns(const std::string &s) { return [NSString stringWithUTF8String:s.c_s
     std::atomic<int> _topW, _topH, _topExtra;
     std::atomic<uint64_t> _topGen, _snapGen;
     std::atomic<int64_t> _lastMotionMs;
+    std::atomic<int> _rewindCount;
+    int _rewindTicks;
 
     // Direct touch-to-move navigation and input composition (protected by _engineLock).
     int _walkMode; // 0 = off, 1 = tap-to-walk, 2 = follow-finger
@@ -263,6 +265,8 @@ NSString *ns(const std::string &s) { return [NSString stringWithUTF8String:s.c_s
         _topGen.store(0);
         _snapGen.store(0);
         _lastMotionMs.store(0);
+        _rewindCount.store(0);
+        _rewindTicks = 0;
         _vsTime = 0;
         _vsCount = 0;
         _lastL = _lastR = 0;
@@ -292,6 +296,10 @@ NSString *ns(const std::string &s) { return [NSString stringWithUTF8String:s.c_s
 - (NSInteger)stillSeconds {
     int64_t t = _lastMotionMs.load(std::memory_order_relaxed);
     return t > 0 ? static_cast<NSInteger>((nowMs() - t) / 1000) : 0;
+}
+
+- (NSInteger)rewindCount {
+    return _rewindCount.load(std::memory_order_relaxed);
 }
 
 - (void)loadBundledSideArtLocked {
@@ -379,6 +387,8 @@ NSString *ns(const std::string &s) { return [NSString stringWithUTF8String:s.c_s
         }
         _font = _engine->menuFont();
         _gameSnap = ctd::Snapshot();
+        _rewindCount.store(0, std::memory_order_relaxed);
+        _rewindTicks = 0;
     }
 
     _audioRing.clear();
@@ -849,10 +859,30 @@ NSString *ns(const std::string &s) { return [NSString stringWithUTF8String:s.c_s
     if (_engine) _engine->discardResume();
 }
 
+- (BOOL)rewind {
+    std::lock_guard<std::mutex> g(_engineLock);
+    if (!_engine) return NO;
+    [self clearNavLocked];
+    const bool skipRecent = (_rewindTicks < 150);  // < 2.5s since last auto-snapshot
+    bool ok = _engine->rewind(skipRecent);
+    _rewindCount.store(_engine->rewindCount(), std::memory_order_relaxed);
+    if (ok) {
+        _rewindTicks = 0;
+        _audioRing.clear();
+        const ctd::Snapshot &gs = _engine->snapshot();
+        std::lock_guard<std::mutex> sl(_snapLock);
+        _gameSnap = gs;
+        _snapGen.fetch_add(1, std::memory_order_release);
+    }
+    return ok;
+}
+
 - (void)resetGame {
     std::lock_guard<std::mutex> g(_engineLock);
     [self clearNavLocked];
     if (_engine) _engine->reset();
+    _rewindCount.store(0, std::memory_order_relaxed);
+    _rewindTicks = 0;
     _audioRing.clear();
 }
 
@@ -861,6 +891,8 @@ NSString *ns(const std::string &s) { return [NSString stringWithUTF8String:s.c_s
     std::lock_guard<std::mutex> g(_engineLock);
     if (!_engine) return 3;
     int code = _engine->importSave(static_cast<const uint8_t *>(data.bytes), static_cast<size_t>(data.length));
+    _rewindCount.store(0, std::memory_order_relaxed);
+    _rewindTicks = 0;
     _audioRing.clear();
     return code;
 }
@@ -1002,6 +1034,21 @@ NSString *ns(const std::string &s) { return [NSString stringWithUTF8String:s.c_s
             _fastForward.store(_engine->fastForwardToggled(), std::memory_order_relaxed);
 
             const ctd::Snapshot &gs = _engine->snapshot();
+            if (gs.inGame) {
+                if (_engine->rewindCount() == 0) {
+                    if (_engine->pushRewindSnapshot()) {
+                        _rewindCount.store(_engine->rewindCount(), std::memory_order_relaxed);
+                        _rewindTicks = 0;
+                    }
+                } else if (++_rewindTicks >= 600) {
+                    _rewindTicks = 0;
+                    if (_engine->pushRewindSnapshot()) {
+                        _rewindCount.store(_engine->rewindCount(), std::memory_order_relaxed);
+                    }
+                }
+            } else {
+                _rewindTicks = 0;
+            }
             _scene.store(static_cast<int>(gs.scene), std::memory_order_relaxed);
             _fieldIdle.store(gs.fieldIdle, std::memory_order_relaxed);
             [self trackEventsLocked:gs];

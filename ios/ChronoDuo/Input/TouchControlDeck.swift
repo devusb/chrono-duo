@@ -20,11 +20,13 @@ struct DeckUtilityBar: View {
     let compact: Bool
     let isAutoRun: Bool
     let isFastForward: Bool
+    let canRewind: Bool
     let topPad: CGFloat
     let bottomPad: CGFloat
     let onPulseButton: (CTButton) -> Void
     let onToggleAutoRun: () -> Void
     let onToggleFastForward: () -> Void
+    let onRewind: () -> Void
     let onSwapScreens: () -> Void
     let onOpenMenu: () -> Void
 
@@ -32,22 +34,26 @@ struct DeckUtilityBar: View {
         compact: Bool,
         isAutoRun: Bool,
         isFastForward: Bool,
+        canRewind: Bool = false,
         topPad: CGFloat = 6,
         bottomPad: CGFloat = 6,
         onPulseButton: @escaping (CTButton) -> Void,
         onToggleAutoRun: @escaping () -> Void,
         onToggleFastForward: @escaping () -> Void,
+        onRewind: @escaping () -> Void = {},
         onSwapScreens: @escaping () -> Void,
         onOpenMenu: @escaping () -> Void
     ) {
         self.compact = compact
         self.isAutoRun = isAutoRun
         self.isFastForward = isFastForward
+        self.canRewind = canRewind
         self.topPad = topPad
         self.bottomPad = bottomPad
         self.onPulseButton = onPulseButton
         self.onToggleAutoRun = onToggleAutoRun
         self.onToggleFastForward = onToggleFastForward
+        self.onRewind = onRewind
         self.onSwapScreens = onSwapScreens
         self.onOpenMenu = onOpenMenu
     }
@@ -62,24 +68,29 @@ struct DeckUtilityBar: View {
                 onToggleAutoRun()
             }
             if !compact {
-                DeckPillButton("Pause", icon: .game, active: false, pixelSize: pillPx) {
+                DeckPillButton("Start", icon: nil, active: false, pixelSize: pillPx) {
                     onPulseButton(.start)
                 }
             }
+            EBIconButton(icon: .rewind, accessibilityLabel: "Rewind 10 seconds", dimmed: !canRewind, pixelSize: pillPx) {
+                onRewind()
+            }
+            .frame(width: compact ? 32 : 36)
+
             DeckPillButton("FF", icon: .ff, active: isFastForward, pixelSize: pillPx) {
                 onToggleFastForward()
             }
-            .frame(width: compact ? 56 : 68)
+            .frame(width: compact ? 52 : 64)
 
             EBIconButton(icon: .swap, accessibilityLabel: "Swap Game and Menu", pixelSize: pillPx) {
                 onSwapScreens()
             }
-            .frame(width: compact ? 34 : 40)
+            .frame(width: compact ? 32 : 38)
 
             EBIconButton(icon: .more, accessibilityLabel: "Options", pixelSize: pillPx) {
                 onOpenMenu()
             }
-            .frame(width: compact ? 34 : 40)
+            .frame(width: compact ? 32 : 38)
         }
         .frame(height: compact ? 28 : 34)
         .padding(.horizontal, compact ? 10 : 14)
@@ -444,15 +455,17 @@ struct TouchAnalogStickView: UIViewRepresentable {
 /// Pixel-art Chrono utility button rendered with Chrono's real ROM pixel font & stepped pixel corners.
 struct DeckPillButton: View {
     let title: String
-    let icon: CTPixelIcon
+    let icon: CTPixelIcon?
     let active: Bool
+    let dimmed: Bool
     let pixelSize: CGFloat
     let action: () -> Void
 
-    init(_ title: String, icon: CTPixelIcon, active: Bool = false, pixelSize: CGFloat = 1.6, action: @escaping () -> Void) {
+    init(_ title: String, icon: CTPixelIcon?, active: Bool = false, dimmed: Bool = false, pixelSize: CGFloat = 1.6, action: @escaping () -> Void) {
         self.title = title
         self.icon = icon
         self.active = active
+        self.dimmed = dimmed
         self.pixelSize = pixelSize
         self.action = action
     }
@@ -465,20 +478,20 @@ struct DeckPillButton: View {
             CTPixelSurface(pixelSize: pixelSize, fontRevision: font.revision) { c in
                 let bg = active ? CTTheme.hexPanelHi : CTTheme.hexPanel
                 let border = active ? CTTheme.hexAccent : CTTheme.hexBorder
-                let fg = active ? CTTheme.hexAccent : CTTheme.hexText
+                let fg = active ? CTTheme.hexAccent : (dimmed ? CTTheme.hexDim : CTTheme.hexText)
                 c.panel(0, 0, c.width, c.height, bg: bg, border: border, doubleEdge: false)
 
                 let textW = font.measure(title, scale: 1)
                 let gap = 3
-                let showIcon = (icon.width + gap + textW + 6) <= c.width
-                let totalW = showIcon ? (icon.width + gap + textW) : textW
+                let showIcon = icon.map { ($0.width + gap + textW + 6) <= c.width } ?? false
+                let totalW = (showIcon && icon != nil) ? (icon!.width + gap + textW) : textW
                 let startX = max(2, (c.width - totalW) / 2)
 
-                if showIcon {
+                if showIcon, let icon {
                     let iy = max(2, (c.height - icon.height) / 2)
                     c.drawIcon(icon, x: startX, y: iy, color: fg, shadow: nil)
                 }
-                let tx = showIcon ? (startX + icon.width + gap) : startX
+                let tx = (showIcon && icon != nil) ? (startX + icon!.width + gap) : startX
                 let ty = max(1, (c.height - font.lineHeight) / 2)
                 font.draw(title, at: tx, y: ty, color: fg, shadow: nil, scale: 1, into: &c)
             }
@@ -487,16 +500,18 @@ struct DeckPillButton: View {
     }
 }
 
-/// Square pixel-art Chrono icon button (`⇅`, `•••`).
+/// Square pixel-art Chrono icon button (`⇅`, `•••`, `<<`).
 struct EBIconButton: View {
     let icon: CTPixelIcon
     let accessibilityLabel: String
+    let dimmed: Bool
     let pixelSize: CGFloat
     let action: () -> Void
 
-    init(icon: CTPixelIcon, accessibilityLabel: String, pixelSize: CGFloat = 1.6, action: @escaping () -> Void) {
+    init(icon: CTPixelIcon, accessibilityLabel: String, dimmed: Bool = false, pixelSize: CGFloat = 1.6, action: @escaping () -> Void) {
         self.icon = icon
         self.accessibilityLabel = accessibilityLabel
+        self.dimmed = dimmed
         self.pixelSize = pixelSize
         self.action = action
     }
@@ -509,7 +524,7 @@ struct EBIconButton: View {
                 c.panel(0, 0, c.width, c.height, bg: CTTheme.hexPanel, border: CTTheme.hexBorder, doubleEdge: false)
                 let ix = max(2, (c.width - icon.width) / 2)
                 let iy = max(2, (c.height - icon.height) / 2)
-                c.drawIcon(icon, x: ix, y: iy, color: CTTheme.hexText, shadow: nil)
+                c.drawIcon(icon, x: ix, y: iy, color: dimmed ? CTTheme.hexDim : CTTheme.hexText, shadow: nil)
             }
         }
         .buttonStyle(.plain)

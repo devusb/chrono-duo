@@ -59,7 +59,7 @@ enum CRTFilter: String, CaseIterable, Identifiable {
 }
 
 enum CompanionTab: String, CaseIterable, Identifiable {
-    case party, items, tech, order, config, save
+    case party, items, tech, order, save
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -67,7 +67,6 @@ enum CompanionTab: String, CaseIterable, Identifiable {
         case .items: return "Items"
         case .tech: return "Tech"
         case .order: return "Order"
-        case .config: return "Config"
         case .save: return "Save"
         }
     }
@@ -77,7 +76,6 @@ enum CompanionTab: String, CaseIterable, Identifiable {
         case .items: return "ITEM"
         case .tech: return "TECH"
         case .order: return "ORDR"
-        case .config: return "CFG"
         case .save: return "SAVE"
         }
     }
@@ -274,6 +272,7 @@ final class EmulatorSession {
     var presentResumePrompt = false
     var statusBanner: String? = nil
     var stateSlotsUsed: [Bool] = [false, false, false]
+    var rewindCount: Int = 0
 
     private var displayLink: CADisplayLink?
     private var lastInputTime = CACurrentMediaTime()
@@ -593,7 +592,21 @@ final class EmulatorSession {
     func resetGame() {
         gamepad.releaseAll()
         bridge.resetGame()
+        rewindCount = 0
         showBanner("Reset.")
+    }
+
+    func rewind() {
+        if bridge.rewind() {
+            gamepad.releaseAll()
+            rewindCount = bridge.rewindCount
+            haptics.play(.click)
+            showBanner(rewindCount > 0 ? "Rewound ~10s (\(rewindCount) left)" : "Rewound ~10s")
+        } else {
+            haptics.play(.tick)
+            showBanner("No rewind snapshots yet.")
+        }
+        noteInputActivity()
     }
 
     func refreshStateSlots() {
@@ -738,6 +751,8 @@ final class EmulatorSession {
 
         tick += 1
         if tick % 6 == 0 {
+            let rc = bridge.rewindCount
+            if rc != rewindCount { rewindCount = rc }
             let gen = bridge.snapshotGeneration
             if gen != lastSnapshotGen {
                 lastSnapshotGen = gen

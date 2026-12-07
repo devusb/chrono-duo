@@ -5,6 +5,7 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -130,6 +131,11 @@ class Engine {
   bool saveState(int slot);
   bool loadState(int slot);
   bool hasState(int slot) const;
+  // Rolling in-memory rewind snapshots (taken every 10s of gameplay, up to 30 = 5 min).
+  bool pushRewindSnapshot();
+  bool rewind(bool skipNewestIfRecent = false);
+  int rewindCount() const { return (int)rewindRing_.size(); }
+  void clearRewindHistory() { rewindRing_.clear(); }
   // An .srm from a cartridge or emulator replaces ours (old one kept as .before-import).
   // 0 ok, 1 not a Chrono Trigger save, 2 write failed.
   int importSave(const uint8_t* data, size_t size);
@@ -195,6 +201,7 @@ class Engine {
   uint64_t frame_ = 0;
   std::string saveDir_, srmPath_;
   std::vector<uint8_t> lastSram_;
+  std::deque<std::vector<uint8_t>> rewindRing_;
   int flushTimer_ = 0;
 };
 

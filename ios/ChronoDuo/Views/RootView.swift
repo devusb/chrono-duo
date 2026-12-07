@@ -303,6 +303,7 @@ struct RootView: View {
             compact: compact,
             isAutoRun: session.autoRun,
             isFastForward: session.isFastForward,
+            canRewind: session.rewindCount > 0,
             topPad: topPad,
             bottomPad: bottomPad,
             onPulseButton: { btn in
@@ -313,6 +314,9 @@ struct RootView: View {
             },
             onToggleFastForward: {
                 session.toggleFastForward()
+            },
+            onRewind: {
+                session.rewind()
             },
             onSwapScreens: {
                 session.swapScreens.toggle()
@@ -464,9 +468,9 @@ struct RootView: View {
             let singlePadH = round(min(156, max(110, size.height * 0.24)))
 
             HStack(spacing: 0) {
-                // Left dark-stone handheld flank: ••• + Menu, tall CONFIG & SAVE tabs, floating analog stick below
+                // Left dark-stone handheld flank: ••• + Menu, tall SAVE tab, Rewind, thin Start, floating analog stick below
                 VStack(spacing: 8) {
-                    VStack(spacing: 10) {
+                    VStack(spacing: 8) {
                         HStack(spacing: isSlimFlank ? 4 : 6) {
                             EBIconButton(icon: .more, accessibilityLabel: "Options", pixelSize: pillPx) {
                                 session.presentQuickMenu = true
@@ -479,23 +483,30 @@ struct RootView: View {
                         }
                         .frame(height: utilBtnH)
 
-                        VStack(spacing: 6) {
-                            LandscapeTabButton(
-                                "CONFIG",
-                                active: compVisible && session.companionTab == .config
-                            ) {
-                                selectLandscapeTab(.config)
-                            }
-                            .frame(height: tabBtnH)
-
-                            LandscapeTabButton(
-                                "SAVE",
-                                active: compVisible && session.companionTab == .save
-                            ) {
-                                selectLandscapeTab(.save)
-                            }
-                            .frame(height: tabBtnH)
+                        LandscapeTabButton(
+                            "SAVE",
+                            active: compVisible && session.companionTab == .save
+                        ) {
+                            selectLandscapeTab(.save)
                         }
+                        .frame(height: tabBtnH)
+
+                        DeckPillButton(
+                            "Rewind",
+                            icon: .rewind,
+                            active: false,
+                            dimmed: session.rewindCount == 0,
+                            pixelSize: pillPx
+                        ) {
+                            session.rewind()
+                        }
+                        .frame(height: utilBtnH)
+
+                        DeckPillButton("Start", icon: nil, active: false, pixelSize: 1.15) {
+                            session.gamepad.pulseButton(.start)
+                        }
+                        .frame(height: 24)
+                        .padding(.top, 4)
                     }
                     .padding(.leading, hPad + leadingInset)
                     .padding(.trailing, hPad)
@@ -956,18 +967,37 @@ struct RootView: View {
 
             HStack(spacing: 0) {
                 // Left dark-stone flank
-                VStack(spacing: 8) {
-                    HStack(spacing: 4) {
-                        EBIconButton(icon: .more, accessibilityLabel: "Options", pixelSize: pillPx) {
-                            session.presentQuickMenu = true
-                        }
-                        .frame(width: 32)
+                VStack(spacing: 6) {
+                    VStack(spacing: 6) {
+                        HStack(spacing: 4) {
+                            EBIconButton(icon: .more, accessibilityLabel: "Options", pixelSize: pillPx) {
+                                session.presentQuickMenu = true
+                            }
+                            .frame(width: 32)
 
-                        DeckPillButton("Menu", icon: .menu, active: false, pixelSize: pillPx) {
-                            session.gamepad.pulseButton(.X)
+                            DeckPillButton("Menu", icon: .menu, active: false, pixelSize: pillPx) {
+                                session.gamepad.pulseButton(.X)
+                            }
                         }
+                        .frame(height: 30)
+
+                        HStack(spacing: 4) {
+                            DeckPillButton(
+                                "Rew",
+                                icon: .rewind,
+                                active: false,
+                                dimmed: session.rewindCount == 0,
+                                pixelSize: 1.1
+                            ) {
+                                session.rewind()
+                            }
+
+                            DeckPillButton("Start", icon: nil, active: false, pixelSize: 1.1) {
+                                session.gamepad.pulseButton(.start)
+                            }
+                        }
+                        .frame(height: 24)
                     }
-                    .frame(height: 30)
                     .padding(.leading, hPad + leadingInset)
                     .padding(.trailing, hPad)
 
@@ -1443,6 +1473,25 @@ struct RootView: View {
                 }
 
                 Section {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Rewind (~10s)")
+                                .font(.system(size: 15, weight: .semibold))
+                            Text(session.rewindCount > 0
+                                 ? "\(session.rewindCount) auto-snapshots ready (every 10s)"
+                                 : "Snapshots capture every 10s while playing")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button("Rewind") {
+                            session.rewind()
+                            session.presentQuickMenu = false
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(session.rewindCount == 0)
+                    }
+
                     ForEach(0..<3, id: \.self) { slot in
                         HStack {
                             Text("Slot \(slot + 1)")
@@ -1469,6 +1518,12 @@ struct RootView: View {
                 Section {
                     Stepper("Fast-forward: \(session.fastForwardSpeed)×", value: $session.fastForwardSpeed, in: 2...6)
                     Toggle("Show enemy HP", isOn: $session.revealEnemyHP)
+                    Button {
+                        session.presentQuickMenu = false
+                        session.gamepad.pulseButton(.X)
+                    } label: {
+                        Label("Open In-Game Menu (X)", systemImage: "line.3.horizontal")
+                    }
                 } header: {
                     Text("Game")
                 } footer: {

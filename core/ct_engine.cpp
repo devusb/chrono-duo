@@ -130,6 +130,7 @@ bool Engine::loadRom(const uint8_t* data, size_t size, const std::string& saveDi
   }
   frame_ = 0;
   snap_ = Snapshot();
+  rewindRing_.clear();
   return true;
 }
 
@@ -934,6 +935,42 @@ bool Engine::loadState(int slot) {
   return ok;
 }
 
+bool Engine::pushRewindSnapshot() {
+  if (!snes_) return false;
+  std::vector<uint8_t> st(4 << 20);
+  int n = snes_saveState(snes_, st.data());
+  if (n <= 0) return false;
+  st.resize((size_t)n);
+  rewindRing_.push_back(std::move(st));
+  constexpr size_t kMaxRewindSnapshots = 30;  // 5 minutes at 10s intervals
+  while (rewindRing_.size() > kMaxRewindSnapshots) rewindRing_.pop_front();
+  return true;
+}
+
+bool Engine::rewind(bool skipNewestIfRecent) {
+  if (!snes_ || rewindRing_.empty()) return false;
+  if (skipNewestIfRecent && rewindRing_.size() >= 2) {
+    rewindRing_.pop_back();
+  }
+  auto st = std::move(rewindRing_.back());
+  rewindRing_.pop_back();
+  // Keep battery SRAM intact: rewinding never rolls back an in-game save point.
+  std::vector<uint8_t> battery(0x20000);
+  int nb = snes_saveBattery(snes_, battery.data());
+  bool ok = snes_loadState(snes_, st.data(), (int)st.size());
+  if (ok && nb > 0) snes_loadBattery(snes_, battery.data(), nb);
+  if (ok && snes_->apu && snes_->apu->dsp) {
+    std::memset(snes_->apu->dsp->sampleBuffer, 0, sizeof(snes_->apu->dsp->sampleBuffer));
+    snes_->apu->dsp->sampleRead = (double)snes_->apu->dsp->sampleOffset;
+    snes_->apuSyncCycles = 0;
+  }
+  wideFrame_ = WideFrame();
+  fieldCache_ = FieldMapCache();
+  releaseAll();
+  if (ok) readState();
+  return ok;
+}
+
 int Engine::importSave(const uint8_t* d, size_t n) {
   if (!d || n < kSramSize) return 1;
   // Some emulators pad the file; the game's data is the first 8 KB.
@@ -960,6 +997,7 @@ void Engine::reset() {
   wideFrame_ = WideFrame();
   fieldCache_ = FieldMapCache();
   snap_ = Snapshot();
+  rewindRing_.clear();
 }
 
 }  // namespace ctd

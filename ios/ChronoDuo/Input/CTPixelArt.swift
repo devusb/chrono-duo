@@ -210,6 +210,7 @@ enum CTPixelIcon {
     case run
     case bike
     case ff
+    case rewind
     case swap
     case companion
     case game
@@ -259,6 +260,16 @@ enum CTPixelIcon {
                 "###..###.",
                 "##...##..",
                 "#....#...",
+            ]
+        case .rewind:
+            return [
+                "...#....#",
+                "..##...##",
+                ".###..###",
+                "####.####",
+                ".###..###",
+                "..##...##",
+                "...#....#",
             ]
         case .swap:
             return [
