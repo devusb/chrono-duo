@@ -182,12 +182,10 @@ static void draw_bars(bool wide)
     laid.changed = false;
 }
 
-void MapSidesFollow(const MapCopy *copy)
+void MapSidesDrawAgain(void)
 {
     unsigned count;
     const PlaceSide *sides = sides_here(&count);
-    const u16 *row = &field_map.tiles[LAYER_1][copy->to_row % MAP_SIDE][copy->to_column % MAP_SIDE];
-    unsigned same = 1;
 
     for (unsigned n = 0; n < count; n++) {
         for (SideHand hand = ON_LEFT; hand < BOTH_SIDES; hand++) {
@@ -196,6 +194,14 @@ void MapSidesFollow(const MapCopy *copy)
             }
         }
     }
+}
+
+void MapSidesFollow(const MapCopy *copy)
+{
+    const u16 *row = &field_map.tiles[LAYER_1][copy->to_row % MAP_SIDE][copy->to_column % MAP_SIDE];
+    unsigned same = 1;
+
+    MapSidesDrawAgain();
     if (copy->first_row != copy->last_row || copy->last_column - copy->first_column + 1 < BAR_COLUMNS
         || copy->to_column + BAR_COLUMNS > MAP_SIDE || row[0] == 0) {
         return;

@@ -193,11 +193,14 @@ void MapSetTile(unsigned layer, TileSpot tile, u16 number);     /* and draws it 
 void MapClearLayerPicture(unsigned layer);      /* empty cells: MapClearLayerBuffer */
 void MapDrawNumber(unsigned layer, unsigned column, unsigned row, u16 number);  /* any tile, at one place of the map */
 void MapDrawOwn(unsigned layer, unsigned column, unsigned row);     /* the one that the layer has there */
+void MapTilesWait(unsigned layer, int column, int row, int columns, int rows);  /* they have changed, and are to be drawn */
+void MapDrawWaiting(void);                                          /* once they are off the game's own screen */
 
 /* ---- map_block_copy.c ---- */
 
 void MapCopyBlock(const MapCopy *copy);         /* in the map's numbers alone; then MapDrawCopy where it is to be seen */
 void MapDrawCopy(const MapCopy *copy, u8 layers);       /* the target of it, SHOW_1 to SHOW_3 */
+void MapDrawCopyUnseen(const MapCopy *copy, u8 layers); /* of it, what is off the game's own screen; the rest waits */
 
 /* ---- map_scroll_frame.c, map_scroll_pixels.c, map_scroll_limits.c ---- */
 
@@ -232,6 +235,7 @@ bool MapHasSides(void);                 /* the place goes on past its edges with
 void MapSidesFit(void);                 /* in FieldViewFit: that scenery into the maps, for as long as there is room */
 void MapSidesForget(unsigned layer);    /* the layer is drawn anew, or is empty: nothing stands beside it now */
 bool MapSideCovers(unsigned layer, unsigned column, unsigned row);      /* it stands on that tile of the map */
+void MapSidesDrawAgain(void);           /* tiles of layer 1 have changed that a side can go on with */
 void MapSidesFollow(const MapCopy *copy);        /* a script has laid that in layer 1: it goes on beside the place */
 void MapSidesOpen(int *left, int *right);       /* so many dots past the place's left and right edge can be seen */
 

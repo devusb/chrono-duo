@@ -34,20 +34,24 @@ static u8 layers_changed(u8 parts)
 /*
  * @routine C0:3D97 EventCopyMapPiece
  * WHAT IT DOES: Command $E4: copies a rectangle of the map over another part of it, such as an open door over a shut
- *   one, and shows it at once. The turn ends.
+ *   one. The turn ends.
+ * HOW: What of it is on the game's own screen is not drawn: it is seen only once the view has moved away and come back.
+ *   Scripts go by that. After a battle the place's own script runs again and may change what is to change before
+ *   everybody's eyes only later, with $E5: the bridge under the Dragon Tank is whole until the tank bursts.
  */
 EventNext EventCopyMapPiece(u16 at)
 {
     MapCopy copy = copy_named(at);
 
     MapCopyBlock(&copy);
-    MapDrawCopy(&copy, layers_changed(copy.parts));
+    MapDrawCopyUnseen(&copy, layers_changed(copy.parts));
     return event_stop((u16)(at + 8));
 }
 
 /*
  * @routine C0:3DC5 EventCopyMapPieceLater
- * WHAT IT DOES: Command $E5: the same, but the main loop makes the copy when the frame is over. The turn ends.
+ * WHAT IT DOES: Command $E5: the same, but the main loop makes the copy when the frame is over, and shows it at once.
+ *   The turn ends.
  */
 EventNext EventCopyMapPieceLater(u16 at)
 {

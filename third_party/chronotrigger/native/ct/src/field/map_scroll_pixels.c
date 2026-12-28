@@ -8,8 +8,8 @@
  *   MapLayer3Right, C0:96ED MapLayer3Left, C0:9721 MapLayer3Down, C0:975F MapLayer3Up
  * WHAT IT DOES: Scrolls the three layers by the dots worked out for them: to the right and down, or to the left and up
  *   where they are below 0. For a layer of half speed they are halves of a dot.
- * HOW: The maps are drawn whole, so a layer's new place is all there is to it. The waves on the layers go along with
- *   layer 3 up and down, four of their lines a dot.
+ * HOW: The maps are drawn whole, so a layer's new place is all there is to it, but for tiles that wait until they are
+ *   off the screen. The waves on the layers go along with layer 3 up and down, four of their lines a dot.
  */
 void MapScrollLayers(int dots_x[FIELD_LAYERS], int dots_y[FIELD_LAYERS])
 {
@@ -23,5 +23,6 @@ void MapScrollLayers(int dots_x[FIELD_LAYERS], int dots_y[FIELD_LAYERS])
         field_screen.scroll_x[layer] = MapLayerX(of);
         field_screen.scroll_y[layer] = MapLayerY(of);
     }
+    MapDrawWaiting();
     field_screen.wave_line = (u8)(field_screen.wave_line + dots_y[LAYER_3] * WAVE_LINES_A_DOT);
 }

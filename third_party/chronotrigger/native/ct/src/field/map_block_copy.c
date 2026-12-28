@@ -67,6 +67,9 @@ void MapCopyBlock(const MapCopy *copy)
     }
 }
 
+static int columns_of(const MapCopy *copy) { return copy->last_column - copy->first_column + 1; }
+static int rows_of(const MapCopy *copy) { return copy->last_row - copy->first_row + 1; }
+
 /*
  * WHAT IT DOES: Draws the place that a block was copied to, in some of the layers: SHOW_1 to SHOW_3.
  */
@@ -74,11 +77,24 @@ void MapDrawCopy(const MapCopy *copy, u8 layers)
 {
     for (unsigned layer = 0; layer < FIELD_LAYERS; layer++) {
         if (layers & SHOW_1 << layer) {
-            MapDrawTiles(layer, copy->to_column, copy->to_row, copy->last_column - copy->first_column + 1,
-                         copy->last_row - copy->first_row + 1);
+            MapDrawTiles(layer, copy->to_column, copy->to_row, columns_of(copy), rows_of(copy));
         }
     }
     if (layers & SHOW_1) {
         MapSidesFollow(copy);
     }
+}
+
+/*
+ * WHAT IT DOES: The same, but only as far as the place is not on the game's own screen. What is there now stays as it
+ *   was until it has been off the screen, or is drawn for another reason.
+ */
+void MapDrawCopyUnseen(const MapCopy *copy, u8 layers)
+{
+    for (unsigned layer = 0; layer < FIELD_LAYERS; layer++) {
+        if (layers & SHOW_1 << layer) {
+            MapTilesWait(layer, copy->to_column, copy->to_row, columns_of(copy), rows_of(copy));
+        }
+    }
+    MapDrawWaiting();
 }
