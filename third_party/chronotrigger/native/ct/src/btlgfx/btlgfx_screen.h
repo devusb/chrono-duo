@@ -333,7 +333,7 @@ enum { EFFECT_COLOURS_FIRST = 24, EFFECT_COLOURS = 8 };
 extern u16 kept_effect_colours[EFFECT_COLOURS];     /* $7ECCEE */
 
 /* The last battle's living background. */
-enum { SCENE_SET_COLOURS = 14 };
+enum { SCENE_SET_COLOURS = 14, EFFECT_CORE_ENDING = 0x84 };
 typedef struct LivingScene {
     bool darkened;                      /* this battle has it: scene_marks bit 0 */
     bool own_colour_changes;            /* scene_marks bit 1: the place's colour changes with their top bit stay */

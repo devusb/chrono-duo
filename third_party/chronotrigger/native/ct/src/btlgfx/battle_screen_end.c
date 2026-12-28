@@ -252,7 +252,7 @@ static Flow BattleGfxWaitForScenery(void)
 static Flow BattleGfxEndingWithEnemy(void)
 {
     enum { SILENCE, RESTS, PASSES, EFFECT, ENDS };
-    enum { EFFECT_ENDING = 0x84, FAST_PACE = 3, LAST_COLOURS = 0x80, FRAMES = 128 };
+    enum { FAST_PACE = 3, LAST_COLOURS = 0x80, FRAMES = 128 };
     struct { u16 left; } *k;
     FlowStep *step = FLOW_ENTER(k);
 
@@ -279,7 +279,7 @@ static Flow BattleGfxEndingWithEnemy(void)
         step->at = EFFECT;
         // fall through
     case EFFECT:
-        if (BattleGfxStartEnding(EFFECT_ENDING) == FLOW_WAITS) {
+        if (BattleGfxStartEnding(EFFECT_CORE_ENDING) == FLOW_WAITS) {
             return FLOW_WAITS;
         }
         step->at = ENDS;

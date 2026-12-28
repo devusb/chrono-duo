@@ -180,6 +180,23 @@ static const Cell *scene_cell(u8 picture_number, unsigned column, unsigned row)
     return &last_battle_maps[picture_number][row][column % SCENE_MAP_CELLS];
 }
 
+/* The sixth map ($D0:F198) uses the tiles of the battle itself. It is layer 1
+   two rows down, with palettes 5..7 changed to 2..4. Reuse its wide sides too. */
+static void other_picture(void)
+{
+    for (unsigned row = 0; row < FIELD_MAP_CELLS; row++) {
+        for (unsigned column = 0; column < FIELD_MAP_CELLS; column++) {
+            Cell cell = *map_at(&field_maps[LAYER_1], column, row + 2);
+
+            if (cell.palette >= 5) {
+                cell.palette -= 3;
+            }
+            *map_at(&field_maps[LAYER_2], column, row) = cell;
+        }
+    }
+    map_changed(&field_maps[LAYER_2], 0, FIELD_MAP_CELLS);
+}
+
 /*
  * @routine D1:ECF3 BattleGfxLoadScene
  * WHAT IT DOES: Loads one of the background's pictures: its tiles, three palettes, and the map, which fills the place's
@@ -187,10 +204,35 @@ static const Cell *scene_cell(u8 picture_number, unsigned column, unsigned row)
  */
 Flow BattleGfxLoadScene(u8 picture_number)
 {
-    enum { FIRST_PALETTE = 2 };
+    enum { FIRST_PALETTE = 2, MAP_PARTS = 2 };
+    enum { START, TRANSFER };
+    struct { u16 left; } *k;
+    FlowStep *step = FLOW_ENTER(k);
 
-    living_scene.loads = true;
-    living_scene.picture = picture_number;
+    /* The two scripts of the ending exchange signals through a single bit. Keep the
+       transfer frames of CD:3ED2 even with the pictures already in memory, or two
+       signals arrive during the same fade and the second one is lost. */
+    if (step->at == START) {
+        living_scene.loads = true;
+        living_scene.picture = picture_number;
+        if (screen_effect.number == EFFECT_CORE_ENDING) {
+            /* First a 2 KB map in 1 KB parts, then one frame per 4 KB sheet
+               and one for the map once the ending enables long transfers. */
+            k->left = picture_number == SCENE_PICTURES ? MAP_PARTS : SCENE_SHEETS + 1;
+        }
+        step->at = TRANSFER;
+    }
+    if (flow_wait_frames(&k->left) == FLOW_WAITS) {
+        return FLOW_WAITS;
+    }
+    living_scene.loads = false;
+    if (picture_number == SCENE_PICTURES) {
+        other_picture();
+        return flow_done();
+    }
+    if (picture_number > SCENE_PICTURES) {
+        return flow_done();
+    }
     load_sheets(scene_pictures[picture_number]);
     memcpy(&screen_colours[FIRST_PALETTE * PALETTE_COLOURS], scene_colours[picture_number],
            sizeof scene_colours[picture_number]);
@@ -207,6 +249,5 @@ Flow BattleGfxLoadScene(u8 picture_number)
         }
     }
     map_changed(&field_maps[LAYER_2], 0, FIELD_MAP_CELLS);
-    living_scene.loads = false;
-    return FLOW_DONE;
+    return flow_done();
 }

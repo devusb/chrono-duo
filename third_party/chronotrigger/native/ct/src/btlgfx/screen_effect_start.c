@@ -361,7 +361,7 @@ Flow BattleGfxScreenWork(void)
             step->at = SCENE;
             // fall through
         case SCENE:
-            if (living_scene.asked && !living_scene.loads) {
+            if (living_scene.asked) {
                 if (BattleGfxLoadScene(living_scene.picture_wanted) == FLOW_WAITS) {
                     return FLOW_WAITS;
                 }
