@@ -6,6 +6,8 @@
  * its edge. So all but the room that the view is in is as dark as what lies between them
  * (tools/convert/field_side_rooms.py says where the rooms are), and nobody is seen there. Where the original's screen
  * reaches into another room, that one is there as well, all of it. A picture of 4:3 has none of this.
+ *
+ * Out of doors there is no dark. There more of the lava or the grass that the map has elsewhere lies beside the room.
  */
 #include "field/field_map.h"
 #include "data/field_sides_tables.h"
@@ -19,6 +21,7 @@ typedef struct Opened {
     bool hides;
     int column, row;                    /* that middle, in the map */
     u32 parts;                          /* a bit for each of the place's list */
+    unsigned nearest;                   /* the part of the list whose room has its dark round it */
 } Opened;
 
 static Opened opened[FIELD_LAYERS];
@@ -48,30 +51,28 @@ static int part_distance(const PlaceRoom *part, Tiles of)
            + apart(of.top, of.bottom, part->top, part->top + part->rows - 1);
 }
 
-/* The parts of the room that the middle of the screen is in, or else is nearest to, and of all that the screen shows
-   something of. */
-static u32 parts_open(const PlaceRoom *list, unsigned count, int column, int row)
+/* Finds the parts of the room that the middle of the screen is in, or else is nearest to, and of all that the screen
+   shows something of. */
+static void find_open(const PlaceRoom *list, unsigned count, Opened *now)
 {
     enum { ACROSS = SCREEN_WIDTH / TILE_DOTS / 2, DOWN = 224 / TILE_DOTS / 2 };
+    int column = now->column, row = now->row;
     Tiles middle = { column, column, row, row };
     Tiles screen = { column - ACROSS, column + ACROSS - 1, row - DOWN, row + DOWN - 1 };
-    unsigned nearest = 0;
-    u32 parts = 0;
 
     for (unsigned n = 1; n < count; n++) {
-        if (part_distance(&list[n], middle) < part_distance(&list[nearest], middle)) {
-            nearest = n;
+        if (!list[n].beside && part_distance(&list[n], middle) < part_distance(&list[now->nearest], middle)) {
+            now->nearest = n;
         }
     }
     for (unsigned n = 0; n < count; n++) {
-        if (list[n].room != list[nearest].room && part_distance(&list[n], screen) != 0) {
+        if (list[n].beside || (list[n].room != list[now->nearest].room && part_distance(&list[n], screen) != 0)) {
             continue;
         }
         for (unsigned other = 0; other < count; other++) {
-            parts |= list[other].room == list[n].room ? 1u << other : 0;
+            now->parts |= !list[other].beside && list[other].room == list[n].room ? 1u << other : 0;
         }
     }
-    return parts;
 }
 
 /* Where a tile is seen that is at this place of the map: at the map's own place, or past its edge. */
@@ -102,7 +103,53 @@ static bool has_rooms(unsigned layer)
     return (layer != LAYER_3 || of->there) && !of->on_its_own && !of->half_speed && !of->goes_round;
 }
 
-static void fit_layer(unsigned layer, const Opened *now, const u16 *dark)
+static bool shows_room(const Opened *now, const PlaceRoom *list, unsigned count, unsigned room)
+{
+    for (unsigned n = 0; n < count; n++) {
+        if ((now->parts >> n & 1) != 0 && list[n].room == room) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* What lies at a place beside the nearest room, or else beside another one that is open; NULL: the dark. */
+static const PlaceRoom *beside_at(const Opened *now, const PlaceRoom *list, unsigned count, int column, int row)
+{
+    const PlaceRoom *other = NULL;
+
+    for (unsigned n = 0; n < count; n++) {
+        if (!list[n].beside || part_distance(&list[n], (Tiles){ column, column, row, row }) != 0) {
+            continue;
+        }
+        if (list[n].room == list[now->nearest].room) {
+            return &list[n];
+        }
+        if (other == NULL && shows_room(now, list, count, list[n].room)) {
+            other = &list[n];
+        }
+    }
+    return other;
+}
+
+/* What stands at a place that is not open: a tile of the map's own from elsewhere. */
+static void draw_beside(unsigned layer, const Opened *now, const PlaceRoom *list, unsigned count, int column, int row)
+{
+    const MapLayer *of = &field_map.layers[layer];
+    const PlaceRoom *from = beside_at(now, list, count, column, row);
+    int x = 0, y = 0;
+
+    if (from == NULL) {
+        from = &list[now->nearest];
+    } else {
+        x = (column - from->first) % from->columns;
+        y = (row - from->top) % from->high;
+    }
+    MapDrawNumber(layer, (unsigned)column, (unsigned)row,
+                  field_map.tiles[layer][(from->from_row + y) & of->row_mask][(from->from_column + x) & of->column_mask]);
+}
+
+static void fit_layer(unsigned layer, const Opened *now, const PlaceRoom *list, unsigned count)
 {
     Opened before = opened[layer];
 
@@ -111,13 +158,13 @@ static void fit_layer(unsigned layer, const Opened *now, const u16 *dark)
         for (int column = 0; column < MAP_SIDE; column++) {
             bool open = is_open(now, column, row);
 
-            if (open == is_open(&before, column, row) || MapSideCovers(layer, (unsigned)column, (unsigned)row)) {
+            if ((open && is_open(&before, column, row)) || MapSideCovers(layer, (unsigned)column, (unsigned)row)) {
                 continue;
             }
             if (open) {
                 MapDrawOwn(layer, (unsigned)column, (unsigned)row);
             } else {
-                MapDrawNumber(layer, (unsigned)column, (unsigned)row, dark[layer]);
+                draw_beside(layer, now, list, count, column, row);
             }
         }
     }
@@ -126,7 +173,23 @@ static void fit_layer(unsigned layer, const Opened *now, const u16 *dark)
 static bool are_same(const Opened *one, const Opened *other)
 {
     return one->hides == other->hides && one->parts == other->parts && one->column == other->column
-           && one->row == other->row;
+           && one->row == other->row && one->nearest == other->nearest;
+}
+
+/* Whether there is dark on either side of the nearest room, however far. Else the room goes from one edge of the place to
+   the other, with what lies beside it, on a map whose rooms are out of doors. */
+static bool stands(const Opened *now, const PlaceRoom *list, unsigned count)
+{
+    bool left = false, right = false, beside = false;
+
+    for (unsigned n = 0; n < count; n++) {
+        beside |= list[n].beside;
+        if (list[n].room == list[now->nearest].room) {
+            left |= list[n].first <= field_map.limits.left;
+            right |= list[n].last >= field_map.limits.right;
+        }
+    }
+    return !(left && right && beside);
 }
 
 void MapRoomsFit(void)
@@ -144,15 +207,15 @@ void MapRoomsFit(void)
         now.hides = true;
         now.column = (field_screen.scroll_x[LAYER_1] + SCREEN_WIDTH / 2) / TILE_DOTS & (MAP_SIDE - 1);
         now.row = (field_screen.scroll_y[LAYER_1] + LINES / 2) / TILE_DOTS & (MAP_SIDE - 1);
-        now.parts = parts_open(list, count, now.column, now.row);
+        find_open(list, count, &now);
         MapSidesOpen(&left, &right);
-        if (left != 0 || right != 0) {  /* the picture stays inside the map with its sides */
+        if (left != 0 || right != 0 || !stands(&now, list, count)) {    /* the picture stays inside the map */
             now.column = MAP_SIDE / 2;
         }
     }
     for (unsigned layer = 0; layer < FIELD_LAYERS; layer++) {
         if (has_rooms(layer) && !are_same(&now, &opened[layer])) {
-            fit_layer(layer, &now, list->dark);
+            fit_layer(layer, &now, list, count);
         }
     }
 }
@@ -169,7 +232,10 @@ bool MapRoomCovers(unsigned layer, unsigned column, unsigned row)
 
 bool MapRoomStands(void)
 {
-    return opened[LAYER_1].hides;
+    unsigned count;
+    const PlaceRoom *list = parts_here(&count);
+
+    return opened[LAYER_1].hides && stands(&opened[LAYER_1], list, count);
 }
 
 bool MapRoomHides(int x, int y)

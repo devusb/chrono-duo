@@ -10,18 +10,33 @@
  * Nobody walks there and the view stops where it did. The game's own screen always shows what the original's showed:
  * where a script takes the view past the edge, the side is taken away and the map is there as it was. A picture of 4:3
  * has no sides.
+ *
+ * What a script lays over the map as far as the original's screen reached goes on to the picture's edges: a bar of one
+ * tile from edge to edge, or another ground for a whole room (PlaceSide.goes).
  */
 #include "field/field_map.h"
 #include "data/field_sides_tables.h"
 
 typedef enum { ON_LEFT, ON_RIGHT, BOTH_SIDES } SideHand;
 
-enum { SIDES_MOST = 8 };                /* that a set has */
+enum {
+    SIDES_MOST = 8,                     /* that a set has */
+    BARS_MOST = 8,
+    BAR_COLUMNS = SCREEN_WIDTH / TILE_DOTS      /* a row of so many like tiles is a bar */
+};
 
 static struct {
     bool stands[SIDES_MOST][BOTH_SIDES];        /* by the side's number in the present place's set */
     bool art_is_there;                  /* the new tiles are in field_ground_tiles and field_over_tiles */
 } shown;
+
+/* Bars that a script has laid in layer 1. */
+static struct {
+    struct { u8 row; u16 number; } bars[BARS_MOST];
+    u8 count;
+    bool drawn;                         /* as wide as the picture */
+    bool changed;
+} laid;
 
 static unsigned set_here(void)
 {
@@ -74,11 +89,34 @@ static unsigned side_period(const PlaceSide *side)
     return side->rows == rows ? rows : MAP_SIDE;
 }
 
+/* Whether a script has changed the map at the place's edge, where this side begins; then what it is there now. */
+static bool is_gone(const PlaceSide *side, SideHand hand, u16 *number)
+{
+    const PlaceLayout *layout = &place_layouts[place_record->layout];
+    const MapLayer *layer = &field_map.layers[side->layer];
+    unsigned column = hand == ON_LEFT ? side->first : side->last;
+
+    if (!side->goes) {
+        return false;
+    }
+    for (unsigned row = side->top; row < (unsigned)side->top + side->rows; row++) {
+        unsigned of = row & layer->row_mask;
+
+        *number = field_map.tiles[side->layer][of][column];
+        if (*number != layout_tiles[layout->tiles[side->layer] + of * (layer->column_mask + 1u) + column]) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /* The side's tiles into the map, or the layer's own back in their place. */
 static void draw_side(const PlaceSide *side, SideHand hand, bool stands)
 {
     int first = first_column(side, hand);
     unsigned period = side_period(side);
+    u16 instead;
+    bool gone = stands && is_gone(side, hand, &instead);
 
     for (unsigned row = 0; row < side->rows; row++) {
         const u16 *tiles = &side_tiles[side->tiles + (row * 2 + (hand == ON_RIGHT)) * side->columns];
@@ -88,7 +126,7 @@ static void draw_side(const PlaceSide *side, SideHand hand, bool stands)
 
             for (unsigned at = side->top + row; at < MAP_SIDE; at += period) {
                 if (stands) {
-                    MapDrawNumber(side->layer, column, at, tiles[n]);
+                    MapDrawNumber(side->layer, column, at, gone ? instead : tiles[n]);
                 } else {
                     MapDrawOwn(side->layer, column, at);
                 }
@@ -128,6 +166,50 @@ static bool edge_is_kept(const PlaceSide *side, SideHand hand)
     return hand == ON_LEFT ? left : right;
 }
 
+static void draw_bars(bool wide)
+{
+    for (unsigned n = 0; n < laid.count; n++) {
+        for (unsigned column = 0; column < MAP_SIDE; column++) {
+            if (wide) {
+                MapDrawNumber(LAYER_1, column, laid.bars[n].row, laid.bars[n].number);
+            } else if (!MapSideCovers(LAYER_1, column, laid.bars[n].row)
+                       && !MapRoomCovers(LAYER_1, column, laid.bars[n].row)) {
+                MapDrawOwn(LAYER_1, column, laid.bars[n].row);
+            }
+        }
+    }
+    laid.drawn = wide;
+    laid.changed = false;
+}
+
+void MapSidesFollow(const MapCopy *copy)
+{
+    unsigned count;
+    const PlaceSide *sides = sides_here(&count);
+    const u16 *row = &field_map.tiles[LAYER_1][copy->to_row % MAP_SIDE][copy->to_column % MAP_SIDE];
+    unsigned same = 1;
+
+    for (unsigned n = 0; n < count; n++) {
+        for (SideHand hand = ON_LEFT; hand < BOTH_SIDES; hand++) {
+            if (sides[n].goes && sides[n].layer == LAYER_1 && shown.stands[n][hand]) {
+                draw_side(&sides[n], hand, true);
+            }
+        }
+    }
+    if (copy->first_row != copy->last_row || copy->last_column - copy->first_column + 1 < BAR_COLUMNS
+        || copy->to_column + BAR_COLUMNS > MAP_SIDE || row[0] == 0) {
+        return;
+    }
+    while (same < BAR_COLUMNS && row[same] == row[0]) {
+        same++;
+    }
+    if (same == BAR_COLUMNS && laid.count < BARS_MOST) {
+        laid.bars[laid.count].row = copy->to_row;
+        laid.bars[laid.count++].number = row[0];
+        laid.changed = true;
+    }
+}
+
 /* Those that go away do so first: one that comes may stand where another did. */
 void MapSidesFit(void)
 {
@@ -148,8 +230,12 @@ void MapSidesFit(void)
                 }
                 draw_side(&sides[n], hand, stands);
                 shown.stands[n][hand] = stands;
+                laid.changed = true;
             }
         }
+    }
+    if (laid.count != 0 && (laid.changed || laid.drawn != wide)) {
+        draw_bars(wide);
     }
 }
 
@@ -165,6 +251,9 @@ void MapSidesForget(unsigned layer)
         }
     }
     shown.art_is_there = false;
+    if (layer == LAYER_1) {
+        laid.count = 0;
+    }
 }
 
 bool MapSideCovers(unsigned layer, unsigned column, unsigned row)

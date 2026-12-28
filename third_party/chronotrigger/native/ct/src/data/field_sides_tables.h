@@ -15,7 +15,8 @@ typedef struct PlaceSide {
     u8 first, last;                     /* the layer's own columns: those beside them are new */
     u8 columns;                         /* so many on the left, and as many on the right */
     u8 top, rows;
-    u16 end;                            /* fills it up */
+    u16 goes;                           /* 1: it belongs to what stands at the place's edge in layer 1. Once a script has
+                                           put something else there, that goes on over the sides in its stead */
     u32 tiles;                          /* the first in side_tiles: row by row, the columns on the left and then those
                                            on the right, each from left to right */
 } PlaceSide;
@@ -25,8 +26,12 @@ _Static_assert(sizeof(PlaceSide) == 12, "as the converter writes it");
 typedef struct PlaceRoom {
     u8 first, last;                     /* columns */
     u8 top, rows;
-    u16 room;                           /* parts with the same number are one room */
-    u16 dark[3];                        /* by layer: the tile that lies between the rooms */
+    u8 room;                            /* parts with the same number are one room */
+    u8 beside;                          /* 1: no part of the room, but what lies beside it: the map's tiles from the
+                                           column and row on that follow, that many, again and again */
+    u8 from_column, from_row;           /* for a part: the tile of the dark round this room */
+    u8 columns, high;
+    u16 end;                            /* fills it up */
 } PlaceRoom;
 _Static_assert(sizeof(PlaceRoom) == 12, "as the converter writes it");
 
@@ -44,7 +49,7 @@ extern BlockSet side_over_art;          /* layer 3's: Tiles of 4, from FIELD_SID
 extern const u16 *side_tiles;           /* numbers in the place's map_tile_set, for layer 3 in its map_over_set; from
                                            SET_TILES on in side_looks */
 
-extern BlockSet place_rooms;            /* PlaceRooms, by place: most have none, and these have no sides */
+extern BlockSet place_rooms;            /* PlaceRooms, by place: most have none */
 
 void data_bind_field_sides(void);
 

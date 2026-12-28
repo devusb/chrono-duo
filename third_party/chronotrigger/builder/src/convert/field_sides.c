@@ -1405,6 +1405,14 @@ static void moonlit(Side *side, const SidePic *picture, SidePic *left, SidePic *
     side_moonlight(picture, false, right);
 }
 
+static void dead_trees(Side *side, const SidePic *picture, SidePic *left, SidePic *right, const void *none)
+{
+    (void)side;
+    (void)none;
+    side_gate(picture, true, left);
+    side_gate(picture, false, right);
+}
+
 static void tips(Side *side, const SidePic *picture, SidePic *left, SidePic *right, const void *none)
 {
     (void)side;
@@ -1423,9 +1431,12 @@ static void earth_rim(Side *side, const SidePic *picture, SidePic *left, SidePic
     side_shapes_earth_rim(picture, false, RIM, right);
 }
 
-/* The deck of the Black Omen comes to its end, and the Earth's rim goes on behind it. */
+/* The deck of the Black Omen comes to its end, and the Earth's rim goes on behind it. The sky is there twice, in the colours
+ * of the moon and, from a row on, in those of the haze, which a script lights up. That row is one from edge to edge, as in
+ * the place itself. */
 static void omen_deck(Side *side, const SidePic *picture, SidePic *left, SidePic *right, const void *none)
 {
+    enum { MOON_SKY = 65, MOON_SKY_TOO = 79, HAZE_SKY = 58, HAZE_FROM = 48 };
     int n, of;
 
     (void)side;
@@ -1437,6 +1448,9 @@ static void omen_deck(Side *side, const SidePic *picture, SidePic *left, SidePic
         side_shapes_earth_rim(picture, !of, RIM, &rim);
         for (n = 0; n < out->wide * out->high; n++) {
             out->dots[n] = out->dots[n] ? out->dots[n] : rim.dots[n];
+            if (n >= HAZE_FROM * out->wide && (out->dots[n] == MOON_SKY || out->dots[n] == MOON_SKY_TOO)) {
+                out->dots[n] = HAZE_SKY;
+            }
         }
     }
 }
@@ -1510,7 +1524,7 @@ static const Quilted plain = { 48, 48, 16, SIDE_QUILT_AT_WILL, 70, 9000, 1, 1, N
 /* round the Blackbird */
 static const Quilted high_clouds = { 48, 48, 16, SIDE_QUILT_AT_WILL, 70, 9000, 4, 1, NULL, 0, 0, false };
 static const Quilted snow = { 112, 64, 20, SIDE_QUILT_AT_WILL, 300, 1000, 1, 1, NULL, 0, 0, false };
-static const Quilted broad = { 72, 72, 16, SIDE_QUILT_AT_WILL, 70, 9000, 1, 1, NULL, 0, 0, false };
+static const Quilted broad = { 96, 96, 30, SIDE_QUILT_AT_WILL, 70, 9000, 1, 1, NULL, 0, 0, false };
 static const Quilted best_of_six = { 80, 56, 24, SIDE_QUILT_AT_WILL, 600, 500, 1, 6, NULL, 0, 0, false };
 static const Source lava_from[] = {
     { 0x12A, 1, 580, 1024, 304, 640 }, { 0x12A, 1, 800, 960, 0, 300 }, { 0x12A, 1, 0, 100, 0, 300 }, { 0x1CA, 1, 0, 80, 0, 512 },
@@ -1546,6 +1560,7 @@ static const SidePainted after_halls[] = {
     { { 0x16E }, 1, 1, ROUND(15), 16, quilted, &clouds },
     { { 0x1C1 }, 1, 1, ROUND(15), 32, quilted, &clouds },
     { { 0x0A5 }, 1, 1, false, 0, 15, 0, 18, moonlit, NULL },
+    { { 0x0A5 }, 1, 2, false, 0, 15, 0, 39, dead_trees, NULL },
     { { 0x0B0, 0x1BE }, 2, 1, false, 0, 31, 0, 18, moonlit, NULL },
     { { 0x105 }, 1, 1, false, 48, 63, 19, 21, quilted, &lava },
     { { 0x12D, 0x1CA }, 2, 1, false, 0, 15, 0, 32, quilted, &lava_below },
@@ -1629,6 +1644,9 @@ static void join_blocks(Blocks *to, const Blocks *of)
     block_add(to, all.p, all.n);
 }
 
+/* In layer 1 of these a script takes away the walls, the arms or the spikes that go on beside the place. */
+static bool goes(int place) { return place == 0x0AD || place == 0x1A7 || place == 0x1D3 || place == 0x1DB; }
+
 static void write_sides(Written *w, const SideList *sides)
 {
     Blocks looks = { 0 }, art[2] = { { 0 }, { 0 } };
@@ -1673,7 +1691,7 @@ static void write_sides(Written *w, const SideList *sides)
             put_u8(&records, side->columns);
             put_u8(&records, side->top);
             put_u8(&records, side->rows);
-            put_u16(&records, 0);
+            put_u16(&records, layer == 0 && goes(side->place));
             put_u32(&records, w->blocks_at.p[number]);
         }
     }
@@ -1744,7 +1762,7 @@ static void all_sides(SideMaps *maps, SideList *sides)
                 }
                 for (i = 0; i < others.n; i++) {
                     if (others.p[i]->layer_count != 1 || others.p[i]->layers[0] != p->layer) {
-                        add_side(of, without(others.p[i], p->layer));
+                        add_side(of, others.p[i]->top == side->top ? without(others.p[i], p->layer) : others.p[i]);
                     }
                 }
                 if (p->layer != 0) {
@@ -1776,7 +1794,7 @@ void build_field_sides(const Rom *rom, Pack *pack)
     maps = side_maps(rom);
     sides = NEW(SideList, PLACES);
     all_sides(maps, sides);
-    rooms = side_rooms_records(maps, PLACES);
+    rooms = side_rooms_records(PLACES);
     pack_blocks(pack, "place_rooms", &rooms);
     numbers = NEW(int, PLACES);
     for (n = 0; n < PLACES; n++) {

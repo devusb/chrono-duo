@@ -10,6 +10,6 @@ extern const int side_rooms_line_count;
 bool side_rooms_as_laid(int place);
 bool side_rooms_without_sides(int place);
 void side_rooms_put(Side *side);                /* tiles of the place's own map, laid when all else is done */
-Blocks side_rooms_records(const SideMaps *maps, int places);   /* the parts of each place's rooms, as the game reads them */
+Blocks side_rooms_records(int places);          /* the parts of each place's rooms, as the game reads them */
 
 #endif

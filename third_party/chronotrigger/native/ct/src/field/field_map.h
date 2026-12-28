@@ -232,6 +232,7 @@ bool MapHasSides(void);                 /* the place goes on past its edges with
 void MapSidesFit(void);                 /* in FieldViewFit: that scenery into the maps, for as long as there is room */
 void MapSidesForget(unsigned layer);    /* the layer is drawn anew, or is empty: nothing stands beside it now */
 bool MapSideCovers(unsigned layer, unsigned column, unsigned row);      /* it stands on that tile of the map */
+void MapSidesFollow(const MapCopy *copy);        /* a script has laid that in layer 1: it goes on beside the place */
 void MapSidesOpen(int *left, int *right);       /* so many dots past the place's left and right edge can be seen */
 
 const MapTile *MapSideLook(unsigned number);    /* one of its new tiles, which have numbers from SET_TILES on */

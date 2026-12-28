@@ -78,4 +78,7 @@ void MapDrawCopy(const MapCopy *copy, u8 layers)
                          copy->last_row - copy->first_row + 1);
         }
     }
+    if (layers & SHOW_1) {
+        MapSidesFollow(copy);
+    }
 }

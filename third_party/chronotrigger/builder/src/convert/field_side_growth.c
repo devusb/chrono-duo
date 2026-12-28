@@ -671,7 +671,9 @@ static void banks(Side *side)
 /* ---- ragged ends ---- */
 
 /* How many tiles past the edge that is looked for, and whether the hue tells the two sides apart. */
-static const struct { int place, past; bool by_hue; } ragged_places[] = { { 0x093, 0, false }, { 0x0DF, 3, true } };
+static const struct { int place, past; bool by_hue; } ragged_places[] = {
+    { 0x090, 0, false }, { 0x093, 0, false }, { 0x0DF, 3, true }
+};
 /* A row with a thing of its own at the edge, a chest, that is not gone on with. */
 static bool is_alone(int place, int row) { return place == 0x093 && row == 9; }
 
@@ -680,13 +682,16 @@ static bool is_alone(int place, int row) { return place == 0x093 && row == 9; }
 static void ragged(Side *side)
 {
     enum { ROW = 12 };
-    int top = side->top * DOTS, high = side->rows * DOTS, of = side->place != ragged_places[0].place, e, y, n, k, part,
+    int top = side->top * DOTS, high = side->rows * DOTS, of = 0, e, y, n, k, part,
         edge_count, far;
     int (*means)[2][3] = get((size_t)high * sizeof *means);
     double *jump = NEW(double, high), *near = NEW(double, high);
     u8 *marks = get((size_t)high);
     SideEdge edges[MOST_EDGES];
 
+    while (ragged_places[of].place != side->place) {
+        of++;
+    }
     edge_count = side_growth_edges(side, ragged_places[of].past, edges);
     if (side->place == 0x0DF) {                 /* rock that begins upright further out, and goes on to the left */
         edges[edge_count++] = (SideEdge){ true, 52 * DOTS, -1 };
@@ -833,7 +838,7 @@ static const struct { s16 places[8]; int count, layer; void (*grow)(Side *side);
     { { 0x125, 0x126 }, 2, 0, bare },
     { { 0x070, 0x08E, 0x08F, 0x090, 0x092, 0x093, 0x125, 0x126 }, 8, 0, trees },
     { { 0x0F4, 0x104 }, 2, 0, cliffs },
-    { { 0x093, 0x0DF }, 2, 0, ragged },
+    { { 0x090, 0x093, 0x0DF }, 3, 0, ragged },
     { { 0x093, 0x125, 0x126 }, 3, 2, shade }
 };
 

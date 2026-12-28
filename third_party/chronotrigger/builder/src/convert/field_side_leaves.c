@@ -1,6 +1,6 @@
-/* field_side_leaves.c: leaves that the original's screen cuts off, beside two places (field_side_rooms.c): the clearing with
+/* field_side_leaves.c: leaves that the original's screen cuts off, beside some places (field_side_rooms.c): the clearing with
  * the camp fire (1B4) and the hedge round the inventors' stand at the fair (008, 055). And the meadows beside the way up
- * the mountain (125, 126). */
+ * the mountain (125, 126), and the forest of Guardia (02A, 02B, 08C). */
 #include <math.h>
 
 #include "field_side_growth.h"
@@ -172,6 +172,39 @@ void side_leaves_hedge(Side *side)
         }
     }
     side_growth_put(side, 1, 1, SIDE_AS_IT_IS);
+}
+
+/* ---- the forest ---- */
+
+/* The one crown of the Guardia forest that is whole: layout, first column and row of dots, wide, high. */
+enum { CROWN_LAYOUT = 81, CROWN_X = 192, CROWN_Y = 544, CROWN_WIDE = 112, CROWN_HIGH = 74 };
+/* Where it is laid over leaves or trunks that the edge cuts: columns and rows of dots. */
+static const struct { int place, count, at[4][2]; } cuts[2] = {
+    { 0x02A, 1, { { -92, 190 } } },
+    { 0x02B, 4, { { 205, 570 }, { 176, 614 }, { -95, 338 }, { -235, 268 } } }
+};
+
+bool side_leaves_has_boughs(int place) { return place == cuts[0].place || place == cuts[1].place; }
+
+/* Where the edge of the forest's paths cuts a tree straight down, a whole crown hides the cut from outside. */
+void side_leaves_boughs(Side *side)
+{
+    int of = side->place != cuts[0].place, n, x, y;
+
+    for (n = 0; n < cuts[of].count; n++) {
+        for (y = 0; y < CROWN_HIGH; y++) {
+            for (x = 0; x < CROWN_WIDE; x++) {
+                SideSource from = { CROWN_LAYOUT, (CROWN_X + x) / DOTS, (CROWN_Y + y) / DOTS, 0 };
+                int dot = side_look_of(side, 0, from)->dots[(CROWN_Y + y) % DOTS][(CROWN_X + x) % DOTS];
+
+                /* a lower tree begins at its foot */
+                if (dot && y < CROWN_HIGH - 6 + 5 * side_noise_rough(141, x / 5.0, 0, 2, .55)) {
+                    side_growth_note(side, cuts[of].at[n][0] + x, cuts[of].at[n][1] + y, dot);
+                }
+            }
+        }
+    }
+    side_growth_put(side, 0, 1, SIDE_AS_IT_IS);
 }
 
 /* ---- the meadows ---- */

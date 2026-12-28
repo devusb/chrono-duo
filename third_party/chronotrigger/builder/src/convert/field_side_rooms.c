@@ -4,7 +4,7 @@
 #include "field_side_leaves.h"
 #include "field_side_rooms.h"
 
-enum { DOTS = SIDE_DOTS, NO_SET = 0xFF };
+enum { DOTS = SIDE_DOTS };
 
 /* The parts of the rooms: the first and the last column, the first row, how many rows, and the room's number. */
 static const u8 parts[][5] = {
@@ -13,7 +13,8 @@ static const u8 parts[][5] = {
     { 8, 47, 0, 21, 0 }, { 55, 63, 0, 21, 1 }, { 8, 25, 21, 27, 2 }, { 34, 51, 21, 27, 3 },
     { 8, 24, 0, 21, 0 }, { 30, 46, 0, 21, 1 }, { 8, 24, 21, 21, 2 }, { 30, 46, 21, 21, 3 }, { 8, 24, 42, 22, 4 },
     { 30, 46, 42, 22, 5 },
-    { 2, 17, 0, 32, 0 }, { 30, 45, 0, 32, 1 }, { 0, 47, 32, 32, 2 },
+    { 2, 17, 0, 32, 0 }, { 30, 45, 0, 32, 1 }, { 0, 47, 32, 25, 2 }, { 0, 20, 57, 7, 2 }, { 27, 47, 57, 7, 2 },
+    { 21, 26, 57, 7, 3 },
     { 3, 12, 0, 17, 0 }, { 19, 28, 0, 17, 1 }, { 33, 46, 0, 17, 2 }, { 49, 62, 0, 17, 3 }, { 1, 14, 17, 16, 4 },
     { 17, 30, 17, 16, 5 }, { 37, 42, 17, 16, 6 }, { 53, 58, 17, 16, 7 }, { 2, 12, 33, 31, 8 }, { 19, 30, 33, 31, 9 },
     { 32, 47, 46, 18, 0 },
@@ -23,23 +24,47 @@ static const u8 parts[][5] = {
     { 17, 30, 0, 16, 0 },
     { 0, 22, 0, 48, 0 }, { 22, 47, 35, 13, 0 }, { 35, 47, 27, 8, 0 }, { 25, 34, 25, 10, 0 }, { 26, 47, 0, 16, 1 },
     { 0, 47, 0, 44, 0 }, { 4, 47, 44, 4, 0 },
-    { 21, 42, 0, 35, 0 }, { 53, 63, 0, 13, 1 }, { 7, 55, 35, 29, 2 }, { 7, 19, 28, 7, 2 }, { 43, 55, 28, 7, 2 }
+    { 21, 42, 0, 35, 0 }, { 53, 63, 0, 13, 1 }, { 7, 55, 35, 29, 2 }, { 7, 19, 28, 7, 2 }, { 43, 55, 28, 7, 2 },
+    { 6, 16, 0, 29, 0 }, { 25, 33, 0, 27, 1 }, { 42, 56, 0, 28, 2 }, { 47, 60, 28, 10, 3 }, { 45, 62, 38, 24, 4 },
+    { 10, 41, 34, 28, 5 }, { 58, 63, 0, 24, 6 }, { 0, 8, 40, 24, 7 },
+    { 8, 36, 5, 13, 0 }, { 45, 63, 5, 20, 1 }, { 8, 37, 23, 23, 2 }, { 48, 59, 31, 13, 3 }, { 8, 18, 50, 12, 4 },
+    { 27, 37, 51, 11, 5 }, { 45, 63, 54, 10, 6 },
+    { 16, 63, 0, 48, 0 }, { 48, 63, 56, 8, 1 },
+    { 6, 63, 0, 64, 0 }, { 0, 5, 0, 31, 0 }, { 0, 5, 38, 26, 0 }, { 0, 5, 31, 7, 1 },
+    { 0, 59, 0, 19, 0 }, { 0, 63, 19, 21, 1 }, { 0, 47, 40, 24, 2 },
+    { 0, 21, 0, 28, 0 }, { 22, 42, 0, 28, 1 }, { 43, 63, 0, 28, 2 }, { 0, 21, 28, 24, 3 }, { 48, 63, 28, 30, 4 }
 };
-/* By places: a tile of the dark, and the parts. */
+/* By places: a tile of the dark, and the parts. Loose pieces that the map keeps for its scripts are rooms of their own: they
+ * are there where the original's screen showed them. */
 static const struct { int places[4], place_count, column, row, first, count; } rooms[] = {
     { { 0x047 }, 1, 32, 0, 0, 6 },
     { { 0x048 }, 1, 52, 0, 6, 4 },
     { { 0x196 }, 1, 0, 0, 10, 6 },
-    { { 0x197 }, 1, 24, 17, 16, 3 },
-    { { 0x1E2, 0x1E3, 0x1E4, 0x1E5 }, 4, 0, 0, 19, 10 },
-    { { 0x0F9 }, 1, 34, 63, 29, 1 },
-    { { 0x00E }, 1, 16, 14, 30, 1 },
-    { { 0x044 }, 1, 30, 14, 31, 1 },
-    { { 0x0B4 }, 1, 51, 10, 32, 1 },
-    { { 0x114 }, 1, 0, 0, 33, 1 },
-    { { 0x10C }, 1, 24, 22, 34, 5 },
-    { { 0x0EC }, 1, 2, 40, 39, 2 },
-    { { 0x015, 0x026, 0x04F, 0x078 }, 4, 2, 20, 41, 5 }
+    { { 0x197 }, 1, 24, 17, 16, 6 },
+    { { 0x1E2, 0x1E3, 0x1E4, 0x1E5 }, 4, 0, 0, 22, 10 },
+    { { 0x0F9 }, 1, 34, 63, 32, 1 },
+    { { 0x00E }, 1, 16, 14, 33, 1 },
+    { { 0x044 }, 1, 30, 14, 34, 1 },
+    { { 0x0B4 }, 1, 51, 10, 35, 1 },
+    { { 0x114 }, 1, 0, 0, 36, 1 },
+    { { 0x10C }, 1, 24, 22, 37, 5 },
+    { { 0x0EC }, 1, 2, 40, 42, 2 },
+    { { 0x015, 0x026, 0x04F, 0x078 }, 4, 2, 20, 44, 5 },
+    { { 0x06E, 0x12F }, 2, 0, 0, 49, 8 },
+    { { 0x06D, 0x12E }, 2, 0, 0, 57, 7 },
+    { { 0x082 }, 1, 0, 0, 64, 2 },
+    { { 0x054 }, 1, 0, 0, 66, 4 },
+    { { 0x12A }, 1, 0, 0, 70, 3 },
+    { { 0x185 }, 1, 30, 40, 73, 5 }
+};
+/* What lies beside a room out of doors, instead of the dark, as the game reads it (PlaceRoom): the first and the last column,
+ * the first row, how many rows, the room, 1, and the map's column and row, columns and rows that are there again and again. */
+static const struct { int place; u8 lies[10]; } beside[] = {
+    { 0x12A, { 60, 63, 0, 19, 0, 1, 54, 0, 4, 19 } }, { 0x12A, { 48, 63, 40, 11, 2, 1, 43, 40, 1, 11 } },
+    { 0x12A, { 48, 63, 51, 13, 2, 1, 42, 51, 6, 13 } },
+    { 0x185, { 22, 63, 0, 28, 0, 1, 22, 24, 42, 4 } }, { 0x185, { 0, 21, 0, 28, 1, 1, 0, 24, 22, 4 } },
+    { 0x185, { 43, 63, 0, 28, 1, 1, 43, 24, 21, 4 } }, { 0x185, { 0, 42, 0, 28, 2, 1, 0, 24, 43, 4 } },
+    { 0x185, { 22, 63, 28, 24, 3, 1, 22, 24, 42, 4 } }
 };
 
 /* The lines are like those in field_side_patches.c, but the pieces stay as they are laid. */
@@ -226,15 +251,64 @@ static void put_other_half(Side *side, int of)
     }
 }
 
+/* Tiles that fit better as they were laid than cut into their neighbours: place, column, row. */
+static const int uncut[][3] = { { 0x090, 66, 42 }, { 0x090, 67, 42 } };
+
+/* The cliff of 0x1EE stands before the sky, which is behind both layers. Beside it no water is laid: only grass and rock
+ * stay, without the black corners of the grass, on the right no further than the cliff goes, and below the cliff there is
+ * nothing. */
+static void aloft(Side *side)
+{
+    enum { GRASS = 2, ROCK = 6, BLACK = 106, LAST = 19, FOOT = 14 };
+    int column, row, l, x, y, k;
+
+    for (row = side->top; row < side->top + side->rows; row++) {
+        for (column = side->left; column < side->left + side->wide; column++) {
+            bool there = column <= LAST && row < FOOT;
+
+            if (side_cell(side, column, row) == NULL
+                || (column >= side->first - side->columns && column < side->first && row < FOOT && !(column == -1 && row == 0))) {
+                continue;
+            }
+            for (l = 0; l < side->layer_count; l++) {
+                const SideLook *was = side_look(side, side->layers[l], column, row);
+                SideLook *look = side_new_look(side, side->layers[l], column, row);
+
+                for (y = 0; y < DOTS; y++) {
+                    for (x = 0; x < DOTS; x++) {
+                        int dot = was->dots[y][x], palette = dot / DOTS;
+
+                        look->dots[y][x] = (u8)(there && (palette == GRASS || palette == ROCK) && dot != BLACK ? dot : 0);
+                    }
+                }
+                for (k = 0; k < 4; k++) {
+                    look->cells[k] = side_own_dots(was->cells[k].high);
+                }
+            }
+        }
+    }
+}
+
 void side_rooms_put(Side *side)
 {
     int place = side->place, layer, n, x, y;
 
+    for (n = 0; n < COUNT(uncut); n++) {
+        for (layer = 0; layer < side->layer_count && uncut[n][0] == place; layer++) {
+            side_mend_with(side, side->layers[layer], uncut[n][1], uncut[n][2], NULL);
+        }
+    }
+    if (place == 0x1EE && side_has(side, 0)) {
+        aloft(side);
+    }
     if (place == 0x1B4 && side_has(side, 0)) {
         side_leaves_thicket(side);
     }
     if (place == 0x008 && side_has(side, 0)) {
         side_leaves_hedge(side);
+    }
+    if (side_leaves_has_boughs(place) && side_has(side, 0)) {
+        side_leaves_boughs(side);
     }
     if (side_leaves_has_meadows(place) && side_has(side, 0)) {
         side_leaves_meadows(side);
@@ -261,10 +335,10 @@ void side_rooms_put(Side *side)
     }
 }
 
-Blocks side_rooms_records(const SideMaps *maps, int places)
+Blocks side_rooms_records(int places)
 {
     Blocks blocks = { 0 };
-    int place, n, k, i, layer;
+    int place, n, k, i;
 
     for (place = 0; place < places; place++) {
         Bytes block = { 0 };
@@ -274,17 +348,21 @@ Blocks side_rooms_records(const SideMaps *maps, int places)
                 if (rooms[n].places[k] != place) {
                     continue;
                 }
-                block.n = 0;
                 for (i = rooms[n].first; i < rooms[n].first + rooms[n].count; i++) {
-                    put_bytes(&block, parts[i], 4);
-                    put_u16(&block, parts[i][4]);
-                    for (layer = 0; layer < SIDE_LAYERS; layer++) {
-                        bool there = layer < 2 || maps->places[place].over != NO_SET;
-
-                        put_u16(&block, there ? side_tile(maps, maps->places[place].layout, layer, rooms[n].column,
-                                                          rooms[n].row) : 0);
-                    }
+                    put_bytes(&block, parts[i], sizeof parts[i]);
+                    put_u8(&block, 0);
+                    put_u8(&block, rooms[n].column);
+                    put_u8(&block, rooms[n].row);
+                    put_u8(&block, 1);
+                    put_u8(&block, 1);
+                    put_u16(&block, 0);
                 }
+            }
+        }
+        for (n = 0; n < COUNT(beside); n++) {
+            if (beside[n].place == place) {
+                put_bytes(&block, beside[n].lies, sizeof beside[n].lies);
+                put_u16(&block, 0);
             }
         }
         block_add(&blocks, block.p, block.n);
