@@ -20,7 +20,8 @@ static void time_write(void)
  * WHAT IT DOES: Draws the equipment's panel: up to three characters and the values of the one under the hand.
  * HOW: How far the list can scroll is worked out, and row and scroll are cut to what there is. The windows, the
  * characters and the values follow, and at last a second set of colours at half brightness for the characters who are
- * not chosen.
+ * not chosen. Of the columns' shifts nothing may be left from another screen: the item screen's small window leaves
+ * some, and the glides here go by the same rows.
  */
 void MenuEquipShowPanel(void)
 {
@@ -36,6 +37,10 @@ void MenuEquipShowPanel(void)
     menu_cursor = member_cursor;
 
     MenuCommandsRun(LIST_EQUIP_PANEL);
+    MenuShiftsOff(SHIFTS_SECOND, false);
+    MenuShiftsOff(SHIFTS_SECOND, true);
+    MenuShiftsOff(SHIFTS_THIRD, false);
+    MenuShiftsOff(SHIFTS_THIRD, true);
     MenuShiftColumns(SHIFTS_SECOND, false, WINDOW_COLUMN, WINDOW_COLUMNS, SHOW_1 | SHOW_2, SCROLL_TOP);
     MenuShiftColumns(SHIFTS_THIRD, false, WINDOW_COLUMN, WINDOW_COLUMNS, SHOW_1 | SHOW_2, SCROLL_TOP);
     MenuShow(SHOW_LAYER_3_BOTTOM);

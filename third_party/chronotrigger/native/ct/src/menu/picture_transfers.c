@@ -162,9 +162,16 @@ static void line_is(u8 kind, unsigned line, const s16 *value)
     }
 }
 
-/* The last run's value goes on to the picture's foot; but the mathematics are the windows' shading again from there. */
+static bool strip_begins[SCREEN_LINES];         /* a strip of the windows' shading begins on that line */
+
+/* The last run's value goes on to the picture's foot. The mathematics are the windows' shading's as well, which is
+   there already: a run says them on its first line, or on each if it has a value for each, and they hold until the next
+   strip of the shading begins. */
 static void show_lines_of(const MenuLines *of)
 {
+    bool shading_too = (of->kind == LINES_MATHS || of->kind == LINES_MATHS_LIGHT)
+                    && (menu_lines_on & 1 << LINES_SHADING) != 0;
+    bool holds = true;
     unsigned line = 0, each = 0;
     s16 value[4] = { 0 };
 
@@ -179,14 +186,17 @@ static void show_lines_of(const MenuLines *of)
             if (run->each) {
                 value[0] = menu_line_values[each++ % LINE_VALUES];
             }
-            line_is(of->kind, line, value);
+            holds = i == 0 || run->each || (holds && !(shading_too && strip_begins[line]));
+            if (holds) {
+                line_is(of->kind, line, value);
+            }
         }
     }
-    if (of->kind == LINES_MATHS && (menu_lines_on & 1 << LINES_SHADING) != 0) {
-        return;
-    }
     for (; line < SCREEN_LINES; line++) {
-        line_is(of->kind, line, value);
+        holds = holds && !(shading_too && strip_begins[line]);
+        if (holds) {
+            line_is(of->kind, line, value);
+        }
     }
 }
 
@@ -212,15 +222,22 @@ void MenuBuildWindowShading(void)
     unsigned line = 0, sixteenths = 0;
 
     memset(line_light, 0, sizeof line_light);
+    memset(strip_begins, 0, sizeof strip_begins);
     for (unsigned n = 0; n < shading_plan.count; n++) {
         const ShadedPart *part = &shading_plan.part[n];
 
         if (!part->window) {
+            if (line < SCREEN_LINES) {
+                strip_begins[line] = true;
+            }
             line += part->lines;
             continue;
         }
         for (int shade = 0; shade < SHADES; shade++) {
             sixteenths += part->lines;
+            if (sixteenths >= SHADES && line < SCREEN_LINES) {
+                strip_begins[line] = true;
+            }
             for (; sixteenths >= SHADES; sixteenths -= SHADES, line++) {
                 if (line < SCREEN_LINES) {
                     line_light[line] = (s8)(LIGHTEST - shade);
@@ -390,6 +407,7 @@ void MenuTransfersReset(void)
     memset(menu_lines, 0, sizeof menu_lines);
     memset(shifted, 0, sizeof shifted);
     memset(line_light, 0, sizeof line_light);
+    memset(strip_begins, 0, sizeof strip_begins);
     memset(menu_line_values, 0, sizeof menu_line_values);
     slide_table = slide_table_before = edge_table = (RunList){ 0 };
     shading_plan = (MenuShading){ 0 };
