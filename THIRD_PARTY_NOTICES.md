@@ -65,10 +65,20 @@ ChronoDuo loads the official Android game the user has installed and, if the
 user supplies their own DS ROM, decodes map images from it on the device.
 Nothing derived from either is distributed with this project.
 
-## LakeSnes (iOS version)
+## nativeshvc (iOS native engine — AGPL-3.0)
 
-SNES emulator core in `third_party/lakesnes`, as modified by EarthboundDS (dylosama/EarthboundDS).
-MIT License, Copyright (c) 2021-2023 angelo_wf and contributors. See `third_party/lakesnes/LICENSE.txt`.
+Native Super Nintendo / Super Famicom host and Metal renderer in `third_party/nativeshvc`,
+vendored from https://github.com/jeff-strutb/nativeshvc at commit `b3f38646b75bd5edcad81f50c53af2056db65408` (v6.33).
+Licensed under the GNU Affero General Public License v3.0 (AGPL-3.0). See `third_party/nativeshvc/LICENSE` and `third_party/nativeshvc/NOTICE`.
+Because Chrono Duo links against `nativeshvc`, distributions of the combined Chrono Duo iOS binary are governed by AGPL-3.0.
+
+## jeff-strutb/chronotrigger (native C decompilation & converter)
+
+Native C game sources (`third_party/chronotrigger/native/ct`) and C ROM-to-`game.dat` converter
+(`third_party/chronotrigger/builder/src/convert`), vendored from https://github.com/jeff-strutb/chronotrigger
+at commit `479a7c73da55cfdd7e98bcf1d3db8ccafe978fbd`.
+Custom tooling is dedicated to the public domain under CC0 1.0 Universal; no game assets or ROM data are included.
+*Chrono Trigger*, its game logic, and its assets remain the property of Square Enix. See `third_party/chronotrigger/LICENSE`.
 
 ## stb_image_write (headless tool only)
 

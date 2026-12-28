@@ -1,0 +1,617 @@
+/*
+ * picture_draw.c: the picture given to the engine (picture.h).
+ *
+ * This reads the picture and changes nothing of it: what is drawn may be the game some updates ahead of itself, and is
+ * then put back. What is kept here from one picture to the next is for the drawing alone.
+ */
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "video/picture.h"
+#include "video/picture_lines.h"
+
+/* ---- maps made for the drawing ---- */
+
+typedef struct DrawnMap { nshvc_map handle; u32 width, height; Cell *cells; } DrawnMap;
+
+static void drawn_map_make(DrawnMap *map, u32 width, u32 height)
+{
+    if (map->width == width && map->height == height) {
+        return;
+    }
+    free(map->cells);
+    map->cells = malloc((size_t)width * height * sizeof *map->cells);
+    if (map->cells == NULL) {
+        abort();
+    }
+    map->width = width;
+    map->height = height;
+    map->handle = nshvc_map_create(width, height);
+}
+
+static nshvc_map drawn_map_send(const DrawnMap *map)
+{
+    nshvc_map_write(map->handle, 0, 0, map->width, map->height, map->cells);
+    return map->handle;
+}
+
+/* A layer whose tiles do not start at the set's first is shown through a map of its own with the start added in. */
+static nshvc_map map_shifted(const TileMap *map, u16 first_tile, unsigned layer)
+{
+    static DrawnMap shifted[LAYERS];
+    DrawnMap *to = &shifted[layer];
+    size_t cells = (size_t)map->width * map->height;
+
+    drawn_map_make(to, map->width, map->height);
+    for (size_t i = 0; i < cells; i++) {
+        to->cells[i] = map->cells[i];
+        to->cells[i].tile = (u16)(to->cells[i].tile + first_tile);
+    }
+    return drawn_map_send(to);
+}
+
+/* Whether what lies round the screen shows the pattern that the screen has for it. */
+static bool ground_at_sides(void)
+{
+    return picture.side_ground_on && !picture.wide && picture.layer[LAYER_2].map != NULL;
+}
+
+/* Whether nothing was ever put into a cell: the menus clear their maps with it. */
+static bool cell_is_empty(const Cell *cell)
+{
+    return cell->tile == 0 && cell->palette == 0;
+}
+
+/* What the pattern, or the picture in its place, has in a cell. */
+static Cell side_cell(size_t row, size_t column)
+{
+    if (picture.side_picture != NULL) {
+        row = row < SIDE_PICTURE_ROWS ? row : SIDE_PICTURE_ROWS - 1;
+        return picture.side_picture[row * SIDE_PICTURE_COLUMNS + column % SIDE_PICTURE_COLUMNS];
+    }
+    return picture.side_ground[row % SIDE_GROUND_CELLS][column % SIDE_GROUND_CELLS];
+}
+
+/* Layer 2's map with as many rows of the pattern under its own. The pattern is also where the map has no window, so
+   that a screen whose windows do not fill it has no black between them. */
+static nshvc_map map_with_ground(const TileMap *map)
+{
+    static DrawnMap both;
+    size_t cells = (size_t)map->width * map->height;
+
+    drawn_map_make(&both, map->width, map->height * 2u);
+    memcpy(both.cells, map->cells, cells * sizeof *both.cells);
+    for (size_t i = 0; i < cells; i++) {
+        size_t row = i / map->width, column = i % map->width;
+
+        both.cells[cells + i] = side_cell(row, column);
+        if (cell_is_empty(&both.cells[i])) {
+            both.cells[i] = side_cell(picture.side_picture != NULL ? row + SIDE_PICTURE_ABOVE : row, column);
+        }
+    }
+    return drawn_map_send(&both);
+}
+
+/* ---- the whole ---- */
+
+/* A layer's scrolls by column as the engine takes them: a table of two rows, those across (none here) and those down.
+   An entry's tile number is the scroll, and two of its marks say which of the layers 1 and 2 goes by it; without them
+   the column keeps the layer's scroll. Only lines that are lowered, if any are, go by columns. The table goes round at
+   its width, so that the columns left of the screen are its last. */
+static nshvc_map columns_send(const Layer *layer, unsigned number)
+{
+    enum { SCROLL = 0x03FF, LEAST_WIDTH = 64 };
+    static struct { nshvc_map handle; int width; Cell *rows; } tables[2];
+    int beside = view.margin / 8 + 2;   /* with one more at each side for a scroll across */
+    int width = tables[number].width != 0 ? tables[number].width : LEAST_WIDTH;
+    Cell *down;
+
+    while (width < SCREEN_COLUMNS + 1 + 2 * beside) {
+        width *= 2;
+    }
+    if (width != tables[number].width) {
+        tables[number].width = width;
+        tables[number].handle = nshvc_map_create((u32)width, 2);
+        tables[number].rows = realloc(tables[number].rows, (size_t)width * 2 * sizeof(Cell));
+        if (tables[number].rows == NULL) {
+            abort();
+        }
+    }
+    memset(tables[number].rows, 0, (size_t)width * 2 * sizeof(Cell));
+    down = &tables[number].rows[width];
+    for (int column = -beside; column < SCREEN_COLUMNS + beside; column++) {
+        bool own = column >= 0 && column < SCREEN_COLUMNS;
+
+        if (own || layer->side_scroll_y != NULL) {
+            s16 scroll = own ? layer->column_scroll_y[column] : layer->side_scroll_y(column);
+
+            down[(column + 1 + width) % width] = (Cell){
+                .tile = (scroll - picture_rows_above() - picture.lowered_by) & SCROLL,
+                .priority = number == LAYER_1, .hflip = number == LAYER_2
+            };
+        }
+    }
+    nshvc_map_write(tables[number].handle, 0, 0, (u32)width, 2, tables[number].rows);
+    return tables[number].handle;
+}
+
+/* What of the windows is drawn as shapes in this picture (picture_windows.c). */
+static ShapesDrawn shapes;
+
+static void draw_layers(void)
+{
+    nshvc_mode_set(picture.mode, picture.layer_3_front, 0);
+    for (unsigned i = 0; i < LAYERS; i++) {
+        const Layer *from = &picture.layer[i];
+        nshvc_layer to = { 0 };
+        nshvc_draw_list turned = picture_turned(i);
+
+        if (turned.id != 0) {
+            to.enabled_main = (picture.main >> i) & 1;
+            to.enabled_sub = (picture.sub >> i) & 1;
+            to.draw_list = turned;
+        } else if (from->tiles != NULL && from->map != NULL) {
+            to.enabled_main = (picture.main >> i) & 1;
+            to.enabled_sub = (picture.sub >> i) & 1;
+            to.tiles = from->tiles->handle;
+            if (i == LAYER_2 && ground_at_sides()) {
+                to.map = map_with_ground(from->map);
+            } else {
+                to.map = from->first_tile == 0 ? from->map->handle : map_shifted(from->map, from->first_tile, i);
+            }
+            to.tile_size = from->big_tiles ? 16 : 8;
+            to.scroll_x = from->scroll_x;
+            to.scroll_y = from->scroll_y - picture_rows_above();
+            to.scroll_x_sub = from->scroll_x_part;
+            to.scroll_y_sub = from->scroll_y_part;
+            to.mosaic = from->mosaic;
+            to.wrap = 1;
+            if (from->by_column && i <= LAYER_2) {
+                to.offset_per_tile = columns_send(from, i);
+                to.offset_per_tile_own = 2;     /* the screen's first column too */
+            }
+        } else if (picture.mode7.tiles != NULL
+                   && (i == LAYER_1 || (i == LAYER_2 && picture.mode7.two_priorities))) {
+            to.enabled_main = (picture.main >> i) & 1;  /* the plane, on the lines that show it */
+            to.enabled_sub = (picture.sub >> i) & 1;
+            to.mosaic = from->mosaic;
+        }
+        if (shapes.light) {
+            to.enabled_sub = 0;
+            if (i == LIGHT_LAYER) {
+                to = (nshvc_layer){ .enabled_sub = 1, .draw_list = picture_light() };
+            }
+        }
+        nshvc_layer_set((uint8_t)i, &to);
+    }
+    if (picture.mode7.tiles != NULL && picture.mode7.map != NULL) {
+        nshvc_mode7 plane = {
+            .a = picture.mode7.a, .b = picture.mode7.b, .c = picture.mode7.c, .d = picture.mode7.d,
+            .centre_x = picture.mode7.centre_x, .centre_y = picture.mode7.centre_y,
+            .scroll_x = picture.mode7.scroll_x, .scroll_y = (s16)(picture.mode7.scroll_y - picture_rows_above()),
+            .scroll_x_sub = picture.mode7.scroll_x_part, .scroll_y_sub = picture.mode7.scroll_y_part,
+            .outside = picture.mode7.outside, .whole_map = picture.mode7.map->width > 128,
+            .flip_x = picture.mode7.flip_x, .flip_y = picture.mode7.flip_y,
+            .extbg = picture.mode7.two_priorities,
+            .tiles = picture.mode7.tiles->handle, .map = picture.mode7.map->handle
+        };
+
+        nshvc_mode7_set(&plane);
+    }
+}
+
+/* The engine counts a sprite's place from the picture's corner. */
+static nshvc_sprite sprite_send(const Sprite *from)
+{
+    const TileSet *tiles = from->set == 0 ? picture.sprite_tiles : picture.more_sprite_tiles[from->set - 1];
+    u16 size = (from->large ? picture.sprite_large : picture.sprite_small) / 8;
+
+    return (nshvc_sprite){
+        .x = from->x + view.margin, .y = from->y + picture_rows_above(),
+        .width = from->wide != 0 ? from->wide : size, .height = from->high != 0 ? from->high : size,
+        .x_sub = from->x_part, .y_sub = from->y_part, .tiles = tiles->handle, .tile = from->tile,
+        .palette = from->palette, .priority = from->priority, .hflip = from->hflip, .vflip = from->vflip
+    };
+}
+
+static void draw_sprites(void)
+{
+    static nshvc_sprite *list;
+    static u32 room;
+    u32 beside = picture.wide ? picture.side_sprite_count : 0;
+    u32 count = 0;
+
+    if (list == NULL || room < SPRITES + beside) {
+        room = SPRITES + beside;
+        list = realloc(list, room * sizeof *list);
+        if (list == NULL) {
+            abort();
+        }
+    }
+
+    nshvc_sprites_show((picture.main >> LAYER_SPRITES) & 1, !shapes.light && (picture.sub >> LAYER_SPRITES) & 1);
+    if (picture.sprite_tiles != NULL) {
+        for (unsigned i = 0; i < SPRITES; i++) {
+            if (picture.sprites[i].shown) {
+                list[count++] = sprite_send(&picture.sprites[i]);
+            }
+        }
+        for (unsigned i = 0; i < beside; i++) {
+            list[count++] = sprite_send(&picture.side_sprites[i]);
+        }
+    }
+    nshvc_sprites_set(list, count, 0);
+}
+
+static void draw_windows_and_math(void)
+{
+    nshvc_windows windows = { 0 };
+    nshvc_blend blend = {
+        .subtract = picture.math_subtract, .half = picture.math_half, .use_fixed = !picture.math_with_sub,
+        .layers = picture.math_layers, .clip = (uint8_t)picture.math_black, .prevent = (uint8_t)picture.math_off,
+        .fixed_bgr15 = picture.fixed_colour
+    };
+
+    for (unsigned w = 0; w < 2; w++) {  /* the engine counts a window's columns from the picture's edge */
+        windows.w[w].left = picture.window[w].left + view.margin;
+        windows.w[w].right = picture.window[w].right + view.margin;
+    }
+    memcpy(windows.layer_use, picture.window_use, sizeof windows.layer_use);
+    for (unsigned i = 0; i < 5; i++) {
+        windows.mask_main[i] = (picture.window_main >> i) & 1;
+        windows.mask_sub[i] = (picture.window_sub >> i) & 1;
+    }
+    if (shapes.cut) {
+        memset(windows.mask_main, 0, sizeof windows.mask_main);
+    }
+    if (shapes.black && !shapes.cut) {
+        blend.clip = REGION_NEVER;
+        if (picture.math_off == picture.math_black) {
+            blend.prevent = REGION_NEVER;
+        }
+    }
+    if (shapes.light) {                 /* where the shape is not, the fixed colour is added: none */
+        memset(windows.mask_sub, 0, sizeof windows.mask_sub);
+        blend.prevent = REGION_NEVER;
+        blend.use_fixed = 0;
+        blend.fixed_bgr15 = 0;
+    }
+    nshvc_windows_set(&windows);
+    nshvc_blend_set(&blend);
+}
+
+/* What the engine has to be told more than the value: it counts a window's columns from the picture's edge, and the
+   rows that a scroll begins at from the picture's top. */
+static s32 for_engine(nshvc_line_field field)
+{
+    if (field >= NSHVC_LINE_WIN1_LEFT && field <= NSHVC_LINE_WIN2_RIGHT) {
+        return view.margin;
+    }
+    if ((field >= NSHVC_LINE_SCROLL_Y && field < NSHVC_LINE_SCROLL_Y + LAYERS) || field == NSHVC_LINE_M7_SCROLL_Y) {
+        return -picture_rows_above();
+    }
+    return 0;
+}
+
+/* A field's values for all rows of the picture. */
+static void draw_rows(nshvc_line_field field, const s32 *values)
+{
+    static s32 rows[LINES_KEPT];
+    u32 count = SCREEN_LINES + 2u * (u32)view.margin_rows;
+    s32 more = for_engine(field);
+
+    for (u32 row = 0; row < count; row++) {
+        rows[row] = values[(int)row - picture_rows_above()] + more;
+    }
+    nshvc_lines(0, count, field, rows);
+}
+
+/* Where a line's sides are another thing than its middle, the changes inside it. */
+static void draw_middle(nshvc_line_field field, const s32 *middle, const s32 *sides)
+{
+    s32 more = for_engine(field);
+    int first = middle_left == 0 && view.margin > 0 ? 1 : middle_left;  /* to the engine column 0 is the whole line */
+
+    for (int line = -picture_rows_above(); line < SCREEN_LINES + picture_rows_below(); line++) {
+        if (middle[line] != sides[line]) {
+            u32 row = (u32)(line + picture_rows_above());
+
+            nshvc_line_from(row, first, field, middle[line] + more);
+            nshvc_line_from(row, middle_right + 1, field, sides[line] + more);
+        }
+    }
+}
+
+/* Values that are there for the screen's own lines alone, gone on with above and below as the first and the last are.
+   */
+static const s32 *lines_gone_on(const s32 *own, s32 *room)
+{
+    s32 *to = room + MARGIN_ROWS_MOST;
+
+    for (int line = -picture_rows_above(); line < SCREEN_LINES + picture_rows_below(); line++) {
+        to[line] = own[line < 0 ? 0 : line < SCREEN_LINES ? line : SCREEN_LINES - 1];
+    }
+    return to;
+}
+
+static bool field_of_windows(unsigned field)
+{
+    return (field >= NSHVC_LINE_WIN1_LEFT && field <= NSHVC_LINE_WIN2_RIGHT)
+        || (field >= NSHVC_LINE_WIN_USE && field <= NSHVC_LINE_WIN_USE + LAYER_BACKDROP);
+}
+
+/* The lines that are seen further down (picture.lowered_by). A scroll down counts from the line it is for, and what cuts
+   the sprites at the sides goes along. */
+static void lower_lines(nshvc_line_field field, const s32 **middle, const s32 **sides)
+{
+    static s32 rooms[2][LINES_KEPT];
+    s32 *to = rooms[0] + MARGIN_ROWS_MOST, *to_sides = rooms[1] + MARGIN_ROWS_MOST;
+    bool scroll = field >= NSHVC_LINE_SCROLL_Y && field < NSHVC_LINE_SCROLL_Y + LAYERS;
+
+    for (int line = -picture_rows_above(); line < SCREEN_LINES + picture_rows_below(); line++) {
+        int from = line - picture.lowered_by;
+        bool lowered = from >= picture.lowered_first && from < picture.lowered_end;
+
+        to_sides[line] = (*sides)[lowered && field_of_windows(field) ? from : line];
+        if (lowered) {
+            to[line] = (*middle)[from] + (scroll ? from - line : 0);
+        } else {
+            to[line] = line < picture.lowered_first ? (*middle)[line] : to_sides[line];
+        }
+    }
+    *middle = to;
+    *sides = to_sides;
+}
+
+static void draw_lines(nshvc_line_field field)
+{
+    static s32 rooms[2][LINES_KEPT];
+    bool other_sides = beside_on[field] && (picture.wide || ground_at_sides());
+    const s32 *middle = line_values[field] + MARGIN_ROWS_MOST;
+    const s32 *sides = other_sides ? beside_values[field] + MARGIN_ROWS_MOST : NULL;
+
+    if (!tall_on[field] && view.margin_rows != 0) {
+        middle = lines_gone_on(middle, rooms[0]);
+        sides = other_sides ? lines_gone_on(sides, rooms[1]) : NULL;
+    }
+    if (!other_sides) {
+        draw_rows(field, middle);
+        return;
+    }
+    if (picture.lowered_by > 0) {
+        lower_lines(field, &middle, &sides);
+    }
+    draw_rows(field, sides);
+    draw_middle(field, middle, sides);
+}
+
+/* What a field of the screen's own lines has on one of them. */
+static s32 screen_line_value(nshvc_line_field field, int line)
+{
+    return line_on[field] ? line_values[field][MARGIN_ROWS_MOST + line] : line_present_value(field);
+}
+
+/* What a field is where the pattern is shown: layer 2, in the rows under its own map, and window 1, which the menus
+   cut their picture with, open. The sprites are there too beside the windows, as the hand stands half on their edge.
+   False for a field that is there as the screen has it. */
+static bool side_ground_value(nshvc_line_field field, int line, bool inside, s32 *value)
+{
+    enum { TILE = 8, PATTERN = SIDE_GROUND_CELLS * TILE };
+
+    switch ((unsigned)field) {
+    case NSHVC_LINE_MAIN + LAYER_1:
+    case NSHVC_LINE_MAIN + LAYER_3:
+        *value = 0;
+        return true;
+    case NSHVC_LINE_SPRITES_MAIN:
+        *value = inside ? screen_line_value(field, line) : 0;
+        return true;
+    case NSHVC_LINE_MAIN + LAYER_2:
+        *value = 1;
+        return true;
+    case NSHVC_LINE_SCROLL_X + LAYER_2:     /* the pattern slides along with the windows, a picture stays */
+        *value = picture.side_picture != NULL ? 0 : picture.layer[LAYER_2].scroll_x;
+        return true;
+    case NSHVC_LINE_SCROLL_Y + LAYER_2:
+        *value = picture.layer[LAYER_2].map->height * TILE
+               + (picture.side_picture != NULL ? SIDE_PICTURE_ABOVE * TILE
+                                               : ((line - picture.side_ground_line) & (PATTERN - 1)) - (line + 1));
+        return true;
+    case NSHVC_LINE_WIN1_LEFT:
+        *value = PICTURE_LEFT;
+        return true;
+    case NSHVC_LINE_WIN1_RIGHT:
+        *value = PICTURE_RIGHT;
+        return true;
+    default:
+        return false;
+    }
+}
+
+/* Layer 2's own map goes round at its foot, but with the pattern in the rows below, the one it is drawn from does not. */
+static s32 scroll_in_map(int line, s32 scroll)
+{
+    enum { TILE = 8 };
+    int down = picture.layer[LAYER_2].map->height * TILE;
+
+    return ((scroll + line + 1) % down + down) % down - (line + 1);
+}
+
+/* The same for a field all over the picture; false if it is everywhere as the screen has it. The menus leave the lines
+   above SIDE_GROUND_FIRST and from SIDE_GROUND_END on black, and the outermost columns: the pattern is there too. */
+static bool draw_side_ground(nshvc_line_field field)
+{
+    static s32 all[2][LINES_KEPT];
+    s32 *middle = all[0] + MARGIN_ROWS_MOST, *sides = all[1] + MARGIN_ROWS_MOST;
+
+    for (int line = -picture_rows_above(); line < SCREEN_LINES + picture_rows_below(); line++) {
+        bool inside = line >= SIDE_GROUND_FIRST && line < SIDE_GROUND_END;
+
+        if (!side_ground_value(field, line, inside, &sides[line])) {
+            return false;
+        }
+        middle[line] = inside ? screen_line_value(field, line) : sides[line];
+        if (inside && (unsigned)field == NSHVC_LINE_SCROLL_Y + LAYER_2) {
+            middle[line] = scroll_in_map(line, middle[line]);
+        }
+    }
+    draw_rows(field, sides);
+    draw_middle(field, middle, sides);
+    return true;
+}
+
+/* The parts of a line that have another scroll than the rest of it (picture_shift_lines). */
+static void draw_shifts_on(int line, nshvc_line_field field, bool across, u8 layer)
+{
+    bool ground = ground_at_sides(), any = false;
+    int first = ground ? middle_left : 0, end = ground ? middle_right + 1 : SCREEN_WIDTH;
+    s32 own = screen_line_value(field, line), beside = own, more = for_engine(field), before = own;
+    s32 dots[SCREEN_WIDTH];
+
+    for (int dot = 0; dot < SCREEN_WIDTH; dot++) {
+        dots[dot] = own;
+    }
+    for (u32 i = 0; i < picture_shift_count; i++) {
+        const PictureShift *shift = &picture_shifts[i];
+
+        if (shift->across != across || (shift->layers & layer) == 0 || line < shift->first_line || line >= shift->end_line) {
+            continue;
+        }
+        any = true;
+        for (int dot = shift->first_dot; dot < shift->end_dot; dot++) {
+            dots[dot] = shift->scroll;
+        }
+    }
+    if (!any) {
+        return;
+    }
+    if (ground) {
+        side_ground_value(field, line, line >= SIDE_GROUND_FIRST && line < SIDE_GROUND_END, &beside);
+    }
+    for (int dot = first; dot < end; dot++) {
+        if (dots[dot] != before) {
+            nshvc_line_from((u32)(line + picture_rows_above()), dot, field, dots[dot] + more);
+            before = dots[dot];
+        }
+    }
+    if (before != beside) {
+        nshvc_line_from((u32)(line + picture_rows_above()), end, field, beside + more);
+    }
+}
+
+static void draw_shifts(void)
+{
+    for (int line = 0; line < SCREEN_LINES && picture_shift_count != 0; line++) {
+        for (unsigned layer = LAYER_1; layer <= LAYER_2; layer++) {
+            draw_shifts_on(line, (nshvc_line_field)(NSHVC_LINE_SCROLL_X + layer), true, (u8)(1 << layer));
+            draw_shifts_on(line, (nshvc_line_field)(NSHVC_LINE_SCROLL_Y + layer), false, (u8)(1 << layer));
+        }
+    }
+}
+
+/* The rows with the ground are in mode 3, where layer 1 has the place among the sprites that mode 7's plane has. */
+static void draw_ground_rows(void)
+{
+    enum { GROUND_MODE = 3 };
+    static s32 rooms[2][LINES_KEPT];
+    s32 *mode = rooms[0] + MARGIN_ROWS_MOST, *front = rooms[1] + MARGIN_ROWS_MOST;
+
+    for (int line = -picture_rows_above(); line < SCREEN_LINES + picture_rows_below(); line++) {
+        int own = line < 0 ? 0 : line < SCREEN_LINES ? line : SCREEN_LINES - 1;
+        bool ground = line >= picture.ground.first && line < picture.ground.end;
+
+        mode[line] = ground ? GROUND_MODE : screen_line_value(NSHVC_LINE_MODE, tall_on[NSHVC_LINE_MODE] ? line : own);
+        front[line] = !ground
+            && screen_line_value(NSHVC_LINE_BG3_PRIORITY, tall_on[NSHVC_LINE_BG3_PRIORITY] ? line : own) != 0;
+    }
+    draw_rows(NSHVC_LINE_MODE, mode);
+    draw_rows(NSHVC_LINE_BG3_PRIORITY, front);
+}
+
+/* A window with edges between the columns, for what goes by whole ones: a column belongs to it that is more in than out. */
+static void draw_window_edges(unsigned window)
+{
+    static s32 rooms[2][LINES_KEPT];
+    s32 *left = rooms[0] + MARGIN_ROWS_MOST, *right = rooms[1] + MARGIN_ROWS_MOST;
+
+    for (int line = -picture_rows_above(); line < SCREEN_LINES + picture_rows_below(); line++) {
+        WindowRow row = picture_window_row(window, line);
+        float from = (row.upper.left + row.lower.left) / 2, to = (row.upper.right + row.lower.right) / 2;
+
+        left[line] = (s32)ceilf(from - 0.5f);
+        right[line] = (s32)ceilf(to - 0.5f) - 1;
+    }
+    draw_rows(window == 0 ? NSHVC_LINE_WIN1_LEFT : NSHVC_LINE_WIN2_LEFT, left);
+    draw_rows(window == 0 ? NSHVC_LINE_WIN1_RIGHT : NSHVC_LINE_WIN2_RIGHT, right);
+}
+
+/* Whether a field's lines are not sent, because something else is drawn in its place. */
+static bool field_replaced(unsigned field)
+{
+    if (field >= NSHVC_LINE_WIN1_LEFT && field <= NSHVC_LINE_WIN2_RIGHT) {
+        return picture.window_has_edges[(field - NSHVC_LINE_WIN1_LEFT) / 2];
+    }
+    return shapes.light
+        && ((field >= NSHVC_LINE_SUB && field < NSHVC_LINE_SUB + LAYERS) || field == NSHVC_LINE_SPRITES_SUB
+            || field == NSHVC_LINE_FIXED || field == NSHVC_LINE_PREVENT || field == NSHVC_LINE_USE_FIXED);
+}
+
+static s32 kept_between(s32 value, s32 least, s32 most)
+{
+    return value < least ? least : value > most ? most : value;
+}
+
+/* Shows no more of the picture than picture.cut. */
+static void cut_screen(nshvc_screen *screen)
+{
+    s32 left = screen->show_left, right = screen->show_right, top = screen->show_top, bottom = screen->show_bottom;
+
+    screen->show_left = kept_between(view.margin + picture.cut.left, left, right);
+    screen->show_right = kept_between(view.margin + picture.cut.right + 1, screen->show_left, right);
+    screen->show_top = kept_between(picture_rows_above() + picture.cut.top, top, bottom);
+    screen->show_bottom = kept_between(picture_rows_above() + picture.cut.foot + 1, screen->show_top, bottom);
+}
+
+void picture_draw(void)
+{
+    bool ground = ground_at_sides();
+    bool wide = picture.wide || ground, tall = picture.tall || ground;
+    s16 margin = view.margin, rows = view.margin_rows;
+    nshvc_screen screen = {
+        .width = SCREEN_WIDTH + 2 * margin, .height = SCREEN_LINES + 2 * rows, .origin_x = margin, .aspect = view.shape,
+        .show_left = wide ? 0 : margin, .show_right = SCREEN_WIDTH + (wide ? 2 : 1) * margin,
+        .show_top = tall ? 0 : picture_rows_above(),
+        .show_bottom = SCREEN_LINES + (tall ? 2 * rows : picture_rows_above()),
+        .brightness = picture.brightness, .blank = picture.off
+    };
+
+    if (picture.cut_on) {
+        cut_screen(&screen);
+    }
+    nshvc_screen_set(&screen);
+    nshvc_palette_write(0, 256, picture.colours);
+    nshvc_palette_write(256, COUNT(picture.more_colours), picture.more_colours);
+    shapes = picture_shapes();
+    draw_layers();
+    draw_sprites();
+    draw_windows_and_math();
+    for (unsigned field = 0; field < LINE_FIELDS; field++) {
+        if (ground && draw_side_ground((nshvc_line_field)field)) {
+            continue;
+        }
+        if (line_on[field] && !field_replaced(field)) {
+            draw_lines((nshvc_line_field)field);
+        }
+    }
+    draw_shifts();
+    if (picture.ground.on && !picture.ground.keeps_mode) {
+        draw_ground_rows();
+    }
+    for (unsigned w = 0; w < COUNT(picture.window_has_edges); w++) {
+        if (picture.window_has_edges[w]) {
+            draw_window_edges(w);
+        }
+    }
+    picture_black(shapes);
+}

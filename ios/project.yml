@@ -9,17 +9,103 @@ targets:
     platform: iOS
     sources:
       - path: ChronoDuo
+        excludes:
+          - "Resources/shaders/**"
+          - "Bridge/host_duo.m"
+      - path: ChronoDuo/Bridge/host_duo.m
+        compilerFlags: "-O3 -fobjc-arc"
+      - path: ChronoDuo/Resources/shaders
+        type: folder
+        buildPhase: resources
       - path: ../core
-        includes:
-          - "*.cpp"
-          - "*.h"
-          - "*.inc"
-        compilerFlags: "-O3"
-      - path: ../third_party/lakesnes
         includes:
           - "*.c"
           - "*.h"
-        compilerFlags: "-O3 -w"
+        compilerFlags: "-O3 -std=gnu11"
+      - path: ../third_party/nativeshvc/src/engine
+        includes:
+          - "*.c"
+          - "*.h"
+        compilerFlags: "-O3 -w -std=gnu11 -fno-strict-aliasing -ffp-contract=off"
+      - path: ../third_party/nativeshvc/src/dsp
+        includes:
+          - "*.c"
+          - "*.h"
+        compilerFlags: "-O3 -w -std=gnu11 -fno-strict-aliasing -ffp-contract=off"
+      - path: ../third_party/nativeshvc/src/host/posix
+        includes:
+          - "*.c"
+          - "*.h"
+        compilerFlags: "-O3 -w -std=gnu11 -fno-strict-aliasing -ffp-contract=off"
+      - path: ../third_party/nativeshvc/src/render/metal/rr_metal.m
+        compilerFlags: "-O3 -w -fobjc-arc -fno-strict-aliasing -ffp-contract=off"
+      - path: ../third_party/chronotrigger/builder/src/convert
+        includes:
+          - "*.c"
+          - "*.h"
+        compilerFlags: "-O3 -w -std=gnu11 -ffp-contract=off"
+      # native/ct NOT_STATE files (no STATE_GROUP section pragma)
+      - path: ../third_party/chronotrigger/native/ct/src
+        includes:
+          - "pause/*.c"
+          - "movie/movie_*.c"
+          - "video/picture_draw.c"
+          - "video/picture_ground.c"
+          - "video/picture_windows.c"
+          - "video/scenery.c"
+          - "input/touch_draw.c"
+          - "input/touch_art.c"
+          - "input/touch_signs.c"
+          - "data/*.c"
+          - "sound/sound_state.c"
+        compilerFlags: "-O3 -w -std=gnu11 -fno-common -DSTATE_RUNS_AHEAD=1 -DSTATE_BY_ORDER=0"
+      # native/ct STATE_GROUP=1 (run state)
+      - path: ../third_party/chronotrigger/native/ct/src
+        includes:
+          - "input/controls.c"
+          - "input/touch.c"
+          - "input/touch_asked.c"
+          - "input/typing.c"
+          - "system/settings.c"
+          - "system/quick_save.c"
+          - "video/view.c"
+          - "video/picture_handles.c"
+          - "sound/sound_request.c"
+        compilerFlags: "-O3 -w -std=gnu11 -fno-common -DSTATE_RUNS_AHEAD=1 -DSTATE_BY_ORDER=0 -DSTATE_GROUP=1 -include $(PROJECT_DIR)/../third_party/chronotrigger/native/ct/src/system/state_section.h"
+      # native/ct STATE_GROUP=2 (sound driver & synth state)
+      - path: ../third_party/chronotrigger/native/ct/src
+        includes:
+          - "sound/driver/*.c"
+          - "sound/synth.c"
+        compilerFlags: "-O3 -w -std=gnu11 -fno-common -DSTATE_RUNS_AHEAD=1 -DSTATE_BY_ORDER=0 -DSTATE_GROUP=2 -include $(PROJECT_DIR)/../third_party/chronotrigger/native/ct/src/system/state_section.h"
+      # native/ct STATE_GROUP=0 (core game state: all remaining .c files)
+      - path: ../third_party/chronotrigger/native/ct/src
+        includes:
+          - "**/*.c"
+        excludes:
+          - "pause/*.c"
+          - "movie/movie_*.c"
+          - "video/picture_draw.c"
+          - "video/picture_ground.c"
+          - "video/picture_windows.c"
+          - "video/scenery.c"
+          - "input/touch_draw.c"
+          - "input/touch_art.c"
+          - "input/touch_signs.c"
+          - "data/*.c"
+          - "sound/sound_state.c"
+          - "input/controls.c"
+          - "input/touch.c"
+          - "input/touch_asked.c"
+          - "input/typing.c"
+          - "system/settings.c"
+          - "system/quick_save.c"
+          - "video/view.c"
+          - "video/picture_handles.c"
+          - "sound/sound_request.c"
+          - "sound/driver/*.c"
+          - "sound/synth.c"
+        compilerFlags: "-O3 -w -std=gnu11 -fno-common -DSTATE_RUNS_AHEAD=1 -DSTATE_BY_ORDER=0 -DSTATE_GROUP=0 -include $(PROJECT_DIR)/../third_party/chronotrigger/native/ct/src/system/state_section.h"
     info:
       path: ChronoDuo/Info.plist
       properties:
@@ -35,6 +121,7 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         UIStatusBarHidden: true
         UIRequiresFullScreen: false
+        CADisableMinimumFrameDurationOnPhone: true
         ITSAppUsesNonExemptEncryption: false
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
@@ -87,14 +174,23 @@ targets:
         CLANG_CXX_LANGUAGE_STANDARD: c++17
         CLANG_CXX_LIBRARY: libc++
         SWIFT_OBJC_BRIDGING_HEADER: ChronoDuo/Bridging-Header.h
-        MARKETING_VERSION: "1.0"
-        CURRENT_PROJECT_VERSION: "3"
+        MARKETING_VERSION: "1.1.0"
+        CURRENT_PROJECT_VERSION: "4"
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        OTHER_LDFLAGS:
+          - "$(inherited)"
+          - "-lcompression"
         HEADER_SEARCH_PATHS:
           - "$(inherited)"
-          - "$(PROJECT_DIR)/../third_party/lakesnes"
           - "$(PROJECT_DIR)/../core"
+          - "$(PROJECT_DIR)/../third_party/nativeshvc/include"
+          - "$(PROJECT_DIR)/../third_party/nativeshvc/src/engine"
+          - "$(PROJECT_DIR)/../third_party/nativeshvc/src/host"
+          - "$(PROJECT_DIR)/../third_party/nativeshvc/src/render"
+          - "$(PROJECT_DIR)/../third_party/nativeshvc/src/dsp"
+          - "$(PROJECT_DIR)/../third_party/chronotrigger/native/ct/src"
+          - "$(PROJECT_DIR)/../third_party/chronotrigger/builder/src/convert"
       configs:
         Debug:
           ENABLE_DEBUG_DYLIB: NO
@@ -103,6 +199,7 @@ targets:
     dependencies:
       - sdk: Metal.framework
       - sdk: MetalKit.framework
+      - sdk: QuartzCore.framework
       - sdk: AVFoundation.framework
       - sdk: GameController.framework
       - sdk: CoreHaptics.framework

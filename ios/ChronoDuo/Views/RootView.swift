@@ -39,7 +39,10 @@ struct RootView: View {
                     .frame(width: 1, height: 1)
                     .allowsHitTesting(false)
 
-                if !session.isRunning {
+                if session.isConvertingROM {
+                    convertingRomOverlay(progress: session.conversionProgress)
+                        .padding(.top, topInset)
+                } else if !session.isRunning {
                     RomPickerView(session: session, compact: isCover || size.width < 460)
                         .padding(.top, topInset)
                 } else if isUnfoldedInner && !isLandscape {
@@ -585,16 +588,14 @@ struct RootView: View {
                             .frame(width: centerW, height: compH)
                         }
                     } else {
-                        // Companion hidden: fit the game to centerW x size.height on the continuous dark-stone
-                        // handheld backdrop so there are zero stark black bars around a 4:3 screen.
-                        let aspect = session.topAspectRatio
-                        let fitW = min(centerW, round(size.height * aspect))
-                        let fitH = min(size.height, round(fitW / aspect))
+                        // Companion hidden: fill edge-to-edge in native widescreen, or fit 4:3 cleanly on dark stone.
+                        let fitW: CGFloat = is43 ? min(centerW, round(size.height * 4.0 / 3.0)) : centerW
+                        let fitH: CGFloat = is43 ? min(size.height, round(fitW * 3.0 / 4.0)) : size.height
                         ZStack {
                             EBCheckerBackground(topDivider: false)
                             topScreenContainer
                                 .frame(width: fitW, height: fitH)
-                                .overlay(Rectangle().stroke(Color.black, lineWidth: 1))
+                                .overlay(Rectangle().stroke(Color.black, lineWidth: is43 ? 1 : 0))
                         }
                         .frame(width: centerW, height: size.height)
                     }
@@ -691,7 +692,7 @@ struct RootView: View {
             let stripH: CGFloat = 28 + topInset
             let bodyH = max(200, size.height - stripH)
             let minCompBodyH: CGFloat = 156
-            let defaultCompBodyH = round(min(236, max(176, bodyH * 0.34)))
+            let defaultCompBodyH = round(min(252, max(230, bodyH * 0.37)))
 
             VStack(spacing: 0) {
                 hingeControlStrip(compact: false, showCompanionToggle: true)
@@ -713,10 +714,11 @@ struct RootView: View {
                             .padding(.leading, max(6, leadingInset))
                         VStack(spacing: 0) {
                             if compVisible {
+                                let fitW = is43 ? min(availCenterW, round(gameBodyH * 4.0 / 3.0)) : availCenterW
                                 ZStack {
                                     EBCheckerBackground(topDivider: false)
                                     topScreenContainer
-                                        .frame(width: min(availCenterW, round(gameBodyH * session.topAspectRatio)), height: gameBodyH)
+                                        .frame(width: fitW, height: gameBodyH)
                                 }
                                 .frame(maxWidth: .infinity)
                                 .frame(height: gameBodyH)
@@ -729,8 +731,8 @@ struct RootView: View {
                                 .frame(maxWidth: .infinity)
                                 .frame(height: compBodyH)
                             } else {
-                                let fitW = min(availCenterW, round(bodyH * session.topAspectRatio))
-                                let fitH = min(bodyH, round(fitW / session.topAspectRatio))
+                                let fitW = is43 ? min(availCenterW, round(bodyH * 4.0 / 3.0)) : availCenterW
+                                let fitH = is43 ? min(bodyH, round(fitW * 3.0 / 4.0)) : bodyH
                                 ZStack {
                                     EBCheckerBackground(topDivider: false)
                                     topScreenContainer
@@ -747,7 +749,7 @@ struct RootView: View {
                     .frame(width: size.width, height: bodyH)
                     .background(EBCheckerBackground(topDivider: false))
                 } else {
-                    // Physical controller: maximize 4:3 height and fill any side margin with dark stone
+                    // Physical controller: fill full width in native widescreen, or maximize 4:3 on dark stone
                     let maxGameH = max(160, bodyH - minCompBodyH - 2)
                     let gameBodyH = (compVisible && is43)
                         ? min(maxGameH, round(size.width * 3.0 / 4.0))
@@ -756,7 +758,7 @@ struct RootView: View {
 
                     VStack(spacing: 0) {
                         if compVisible {
-                            let fitW = min(size.width, round(gameBodyH * session.topAspectRatio))
+                            let fitW = is43 ? min(size.width, round(gameBodyH * 4.0 / 3.0)) : size.width
                             let gameStage = ZStack {
                                 EBCheckerBackground(topDivider: false)
                                 topScreenContainer
@@ -784,8 +786,8 @@ struct RootView: View {
                                 .frame(width: size.width, height: compBodyH)
                             }
                         } else {
-                            let fitW = min(size.width, round(bodyH * session.topAspectRatio))
-                            let fitH = min(bodyH, round(fitW / session.topAspectRatio))
+                            let fitW = is43 ? min(size.width, round(bodyH * 4.0 / 3.0)) : size.width
+                            let fitH = is43 ? min(bodyH, round(fitW * 3.0 / 4.0)) : bodyH
                             ZStack {
                                 EBCheckerBackground(topDivider: false)
                                 topScreenContainer
@@ -1225,7 +1227,7 @@ struct RootView: View {
                         bridge: session.bridge,
                         isFieldIdle: session.isFieldIdle,
                         holdJoystickMode: holdJoystick,
-                        gameAspect: session.topAspectRatio,
+                        gameAspect: session.is43Mode ? (4.0 / 3.0) : nil,
                         walkTarget: session.walkTarget,
                         onHoldButton: { btn, down in
                             session.gamepad.setButton(btn, down: down)
@@ -1246,10 +1248,57 @@ struct RootView: View {
         }
     }
 
+    @ViewBuilder
     private var topScreenView: some View {
-        ScreenMetalView(bridge: session.bridge, crtFilter: session.crtFilter, crtFlags: session.crtFlags)
-            .aspectRatio(session.topAspectRatio, contentMode: .fit)
-            .opacity(session.isDimmed ? 0.35 : 1)
+        if session.is43Mode {
+            ScreenMetalView(bridge: session.bridge, crtFilter: session.crtFilter, crtFlags: session.crtFlags)
+                .aspectRatio(4.0 / 3.0, contentMode: .fit)
+                .opacity(session.isDimmed ? 0.35 : 1)
+        } else {
+            ScreenMetalView(bridge: session.bridge, crtFilter: session.crtFilter, crtFlags: session.crtFlags)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .opacity(session.isDimmed ? 0.35 : 1)
+        }
+    }
+
+    private func convertingRomOverlay(progress: Double) -> some View {
+        let gold = Color(red: 0.96, green: 0.82, blue: 0.36)
+        return ZStack {
+            EBCheckerBackground(topDivider: false).ignoresSafeArea()
+            VStack(spacing: 14) {
+                Image("AppLogo")
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .frame(width: 68, height: 68)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .stroke(gold.opacity(0.85), lineWidth: 2))
+
+                Text("Preparing Native Game Data")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(gold)
+
+                Text("Building widescreen scenery & assets from your ROM (one-time)...")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.white.opacity(0.8))
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 260)
+
+                ProgressView(value: min(max(progress, 0.02), 1.0))
+                    .tint(gold)
+                    .frame(width: 220)
+
+                Text("\(Int((progress * 100).rounded()))%")
+                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(Color.white.opacity(0.75))
+            }
+            .padding(24)
+            .background(Color(red: 0.10, green: 0.12, blue: 0.17).opacity(0.95),
+                        in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(Color.white.opacity(0.25), lineWidth: 1.5))
+        }
     }
 
     private var bottomScreenView: some View {

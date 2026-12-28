@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#import <CoreGraphics/CoreGraphics.h>
 #import <stdint.h>
 
 NS_ASSUME_NONNULL_BEGIN
@@ -67,7 +68,7 @@ typedef NS_ENUM(NSInteger, CTRomStatus) {
 @property (nonatomic, readonly) NSInteger weaponIcon, armorIcon, helmetIcon, accessoryIcon;   // font glyph codes
 @property (nonatomic, readonly) NSInteger techsLearned;
 @property (nonatomic, readonly) NSArray<CTTechInfo *> *singleTechs;
-@property (nonatomic, readonly) NSInteger atb;            // -1 outside battle
+@property (nonatomic, readonly) NSInteger atb;            // -1 outside battle; 0 ready .. 99 waiting
 @end
 
 @interface CTItemInfo : NSObject
@@ -100,16 +101,6 @@ typedef NS_ENUM(NSInteger, CTRomStatus) {
 @property (nonatomic, readonly) uint64_t frame;
 @end
 
-typedef void (^CTTopFrameBlock)(const uint32_t *pixels,
-                                const uint8_t * _Nullable fixedMask,
-                                NSInteger width,
-                                NSInteger height,
-                                NSInteger shiftX4,
-                                NSInteger shiftY4,
-                                NSInteger orbitX,
-                                NSInteger orbitY,
-                                uint64_t generation);
-
 @interface CTEngineBridge : NSObject
 
 @property (nonatomic, readonly) BOOL isRunning;
@@ -127,14 +118,41 @@ typedef void (^CTTopFrameBlock)(const uint32_t *pixels,
 @property (nonatomic, readonly) uint64_t snapshotGeneration;
 
 + (CTRomStatus)checkROMAtPath:(NSString *)path;
++ (BOOL)needsGameDataConversionForSaveDirectory:(NSString *)saveDir;
 
+/// Converts the user's US SNES ROM to cached game.dat (if needed), migrates any v1.0 chrono.srm
+/// (after backing it up), and starts native/ct on nativeshvc. Calls completion on the main queue.
+- (void)prepareAndStartWithROMPath:(NSString *)romPath
+                     saveDirectory:(NSString *)saveDir
+                          progress:(void (^ _Nullable)(double fraction))progress
+                        completion:(void (^)(BOOL ok, NSString * _Nullable errorMessage))completion;
+
+/// Synchronous start when game.dat is already cached (falls back to converting synchronously if not).
 - (BOOL)startWithROMPath:(NSString *)romPath saveDirectory:(NSString *)saveDir;
 - (void)stop;
 - (void)setPaused:(BOOL)paused;
+- (void)setBackgroundActive:(BOOL)active;
 - (void)suspend;
 
 /// Called from CADisplayLink on every display refresh (timestamp in nanoseconds).
 - (void)vsyncWithTimestampNanos:(int64_t)timestampNanos;
+
+/// Native Metal layer handoff from ScreenMetalView.
+- (void)attachMetalLayer:(nullable id)layer
+              pixelWidth:(NSInteger)pw
+             pixelHeight:(NSInteger)ph
+              pointWidth:(CGFloat)tw
+             pointHeight:(CGFloat)th
+                   scale:(CGFloat)scale;
+- (void)resizeMetalLayerPixelWidth:(NSInteger)pw
+                       pixelHeight:(NSInteger)ph
+                        pointWidth:(CGFloat)tw
+                       pointHeight:(CGFloat)th
+                             scale:(CGFloat)scale;
+
+- (void)setCRTMode:(int32_t)mode flags:(int32_t)flags;
+- (void)setDimmed:(BOOL)dimmed;
+- (void)setForce43:(BOOL)force43;
 
 - (void)setButton:(CTButton)button pressed:(BOOL)pressed;
 - (void)releaseAllButtons;
@@ -150,14 +168,12 @@ typedef void (^CTTopFrameBlock)(const uint32_t *pixels,
 - (void)setHideBattleHud:(BOOL)hide;
 - (void)setOverclock:(BOOL)enabled;
 
-/// Lock-free real-time audio pull (called on AVAudioSourceNode render thread).
+/// Real-time 48 kHz stereo audio pull (called on AVAudioSourceNode render thread).
 - (NSInteger)pullAudioFrames:(NSInteger)frameCount
                     intoLeft:(float *)left
                        right:(float *)right;
 
-- (void)withTopFrame:(CTTopFrameBlock)block;
-
-/// The game's 8x8 menu font from the ROM (256 glyphs x 16 bytes, 2bpp), once a ROM is running.
+/// The game's 8x8 menu font from the ROM (256 glyphs x 16 bytes, 2bpp), once a ROM is loaded.
 - (nullable NSData *)copyFontData;
 
 /// Latest game state (built on the calling thread from the engine's last frame).
@@ -175,7 +191,7 @@ typedef void (^CTTopFrameBlock)(const uint32_t *pixels,
 - (BOOL)rewind;
 - (void)resetGame;
 
-/// Battery save import: 0 = ok, 1 = not a Chrono Trigger save, 2 = write failed, 3 = read failed.
+/// Battery save import (.srm): 0 = ok, 1 = not a Chrono Trigger save, 2 = write failed, 3 = read failed.
 - (NSInteger)importSaveData:(NSData * _Nullable)data;
 
 @end

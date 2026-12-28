@@ -97,6 +97,8 @@ final class EmulatorSession {
 
     var isRunning = false
     var isPaused = false
+    var isConvertingROM = false
+    var conversionProgress: Double = 0
     var romError: String? = nil
     var topWidth: Int = 256
     var topHeight: Int = 224
@@ -151,6 +153,7 @@ final class EmulatorSession {
             if !suppressCRTPresetSync {
                 applyCRTPresetDefaults(crtFilter)
             }
+            bridge.setCRTMode(crtFilter.shaderMode, flags: crtFlags)
         }
     }
 
@@ -158,6 +161,7 @@ final class EmulatorSession {
         didSet {
             UserDefaults.standard.set(crtScanlines, forKey: "ChronoCRTScanlines")
             syncCRTFilterFromToggles()
+            bridge.setCRTMode(crtFilter.shaderMode, flags: crtFlags)
         }
     }
 
@@ -165,6 +169,7 @@ final class EmulatorSession {
         didSet {
             UserDefaults.standard.set(crtMask, forKey: "ChronoCRTMask")
             syncCRTFilterFromToggles()
+            bridge.setCRTMode(crtFilter.shaderMode, flags: crtFlags)
         }
     }
 
@@ -172,6 +177,7 @@ final class EmulatorSession {
         didSet {
             UserDefaults.standard.set(crtGlow, forKey: "ChronoCRTGlow")
             syncCRTFilterFromToggles()
+            bridge.setCRTMode(crtFilter.shaderMode, flags: crtFlags)
         }
     }
 
@@ -179,6 +185,7 @@ final class EmulatorSession {
         didSet {
             UserDefaults.standard.set(crtCurvature, forKey: "ChronoCRTCurvature")
             syncCRTFilterFromToggles()
+            bridge.setCRTMode(crtFilter.shaderMode, flags: crtFlags)
         }
     }
 
@@ -348,6 +355,10 @@ final class EmulatorSession {
 
     var topAspectRatio: CGFloat {
         if is43Mode { return 4.0 / 3.0 }
+        if lastTopContainerSize.width > 10 && lastTopContainerSize.height > 10 {
+            let raw = lastTopContainerSize.width / lastTopContainerSize.height
+            return min(max(raw, 8.0 / 7.0), 3.0)
+        }
         return CGFloat(max(1, topWidth)) / CGFloat(max(1, topHeight))
     }
 
@@ -458,10 +469,39 @@ final class EmulatorSession {
     @discardableResult
     private func startWithROM(at url: URL) -> Bool {
         ensureDirectories()
+        if CTEngineBridge.needsGameDataConversion(forSaveDirectory: savesDir.path) {
+            guard !isConvertingROM else { return true }
+            isConvertingROM = true
+            conversionProgress = 0
+            romError = nil
+            bridge.prepareAndStart(withROMPath: url.path,
+                                   saveDirectory: savesDir.path,
+                                   progress: { [weak self] frac in
+                                       self?.conversionProgress = frac
+                                   },
+                                   completion: { [weak self] ok, err in
+                                       guard let self else { return }
+                                       self.isConvertingROM = false
+                                       self.conversionProgress = ok ? 1.0 : 0.0
+                                       if ok {
+                                           self.finishStartupAfterEngineLaunch()
+                                       } else {
+                                           self.romError = err ?? "The ROM could not be converted."
+                                       }
+                                   })
+            return true
+        }
         guard bridge.start(withROMPath: url.path, saveDirectory: savesDir.path) else { return false }
+        finishStartupAfterEngineLaunch()
+        return true
+    }
+
+    private func finishStartupAfterEngineLaunch() {
         bridge.setFastForwardSpeed(fastForwardSpeed)
         bridge.setAutoRun(autoRun)
         bridge.setHideBattleHud(effectiveHideBattleHud)
+        bridge.setCRTMode(crtFilter.shaderMode, flags: crtFlags)
+        bridge.setForce43(is43Mode)
         appliedExtraColumns = -1
         updateTopExtraColumns()
         let hasResume = bridge.resumeAvailable()
@@ -485,7 +525,6 @@ final class EmulatorSession {
             audio.start()
         }
         startDisplayLink()
-        return true
     }
 
     func chooseResumeContinue() {
@@ -522,19 +561,21 @@ final class EmulatorSession {
 
     func handleScenePhase(_ phase: ScenePhase) {
         if !isRunning {
-            if phase == .active {
+            if phase == .active && !isConvertingROM {
                 attemptAutoStart()
             }
             return
         }
         switch phase {
         case .active:
+            bridge.setBackgroundActive(true)
             if !presentResumePrompt {
                 setPaused(false)
                 noteInputActivity()
             }
         case .inactive, .background:
             setPaused(true)
+            bridge.setBackgroundActive(false)
         @unknown default:
             break
         }
@@ -646,18 +687,11 @@ final class EmulatorSession {
     }
 
     private func updateTopExtraColumns() {
-        let extra: Int
-        if !widescreen || useCoverPortrait43 || lastTopContainerSize.width <= 10 || lastTopContainerSize.height <= 10 {
-            extra = 0
-        } else {
-            let aspect = lastTopContainerSize.width / lastTopContainerSize.height
-            let targetW = Int((224.0 * aspect).rounded())
-            extra = max(0, min(96, (targetW - 256) / 2))
-        }
+        bridge.setForce43(is43Mode)
+        let extra = is43Mode ? 0 : 1
         guard extra != appliedExtraColumns else { return }
         appliedExtraColumns = extra
         bridge.setTopExtraColumns(extra)
-        topWidth = 256 + 2 * extra
     }
 
     func toggleAutoRun() {
@@ -768,7 +802,10 @@ final class EmulatorSession {
         let still = bridge.stillSeconds >= 60
         let shouldDim = (idleSeconds >= 5 * 60 && still) || idleSeconds >= 10 * 60
         let shouldSleep = (idleSeconds >= 15 * 60 && still) || idleSeconds >= 30 * 60
-        if shouldDim != idleDimmed { idleDimmed = shouldDim }
+        if shouldDim != idleDimmed {
+            idleDimmed = shouldDim
+            bridge.setDimmed(shouldDim)
+        }
         if shouldSleep != idleSleepAllowed {
             idleSleepAllowed = shouldSleep
             UIApplication.shared.isIdleTimerDisabled = !shouldSleep

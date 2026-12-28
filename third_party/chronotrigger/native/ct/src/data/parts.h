@@ -1,0 +1,43 @@
+/*
+ * parts.h: the parts of game.dat, one line each: PART(name) is tools/convert/<name>.py, which makes the part's sections, and
+ * data/<name>_tables.{h,c}, whose data_bind_<name>() finds them. tools/convert.py reads this very file. A writer adds the
+ * line of the part once both are there. No guard: it is included for each use.
+ *
+ * SOUND_PART is bound once, not again for the other language: it is read on the audio thread.
+ */
+PART(text)
+PART(scene_core)
+SOUND_PART(sound)
+PART(scene_title)
+PART(pause)
+PART(field_figures)
+PART(shell)
+PART(world_script)
+PART(world_map)
+PART(world_figures)
+PART(world_dial)
+PART(field_places)
+PART(field_moving)
+PART(scene_turning)
+PART(scene_future)
+PART(field_numbers)
+PART(field_screen)
+PART(field_scripts)
+PART(btlgfx_actions)
+PART(menu_screens)
+PART(menu_pictures)
+PART(menu_lists)
+PART(items)
+PART(battle_attacks)
+PART(battle_enemies)
+PART(battle_party)
+PART(btlgfx_effects)
+PART(btlgfx_figures)
+PART(btlgfx_windows)
+PART(btlgfx_scene)
+PART(scene_whirl)
+PART(scene_craft)
+PART(scene_flight)
+PART(scene_staff)
+PART(scene_race)
+PART(field_sides)

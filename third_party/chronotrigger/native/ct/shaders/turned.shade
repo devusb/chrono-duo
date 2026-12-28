@@ -1,0 +1,54 @@
+/* turned.shade: art that is turned, tilted or scaled (src/video/picture_ground.c), at the window's resolution.
+
+   Where a dot of the art is larger than a pixel it is drawn sharp, and the pixels that its edges cross are mixed by how
+   much each side covers. Where it is smaller, a pixel is the mean of the dots that lie under it, so that
+   far ground is calm when it moves.
+
+   Inputs: 0 what is past the art's edges: 0 it comes round, 1 nothing, 2 its upper left tile over and over; 1 to 4 the
+   part of the image that is the art: left, top, width, height. */
+
+vec4 dot_at(ivec2 p) {
+    ivec2 first = ivec2(nshvc_input(1), nshvc_input(2)), size = ivec2(nshvc_input(3), nshvc_input(4));
+    int outside = int(nshvc_input(0) + 0.5);
+
+    if (p.x < 0 || p.y < 0 || p.x >= size.x || p.y >= size.y) {
+        if (outside == 1) {
+            return vec4(0.0);
+        }
+        size = outside == 2 ? ivec2(8) : size;
+        p -= ivec2(floor(vec2(p) / vec2(size))) * size;
+        p = clamp(p, ivec2(0), size - 1);
+    }
+    return nshvc_image(first + p);
+}
+
+vec4 shade(vec2 uv) {
+    vec2 right = dFdx(uv), down = dFdy(uv), span = max(abs(right) + abs(down), vec2(1.0 / 256.0));
+    vec4 sum = vec4(0.0);
+
+    if (max(span.x, span.y) <= 1.0) {
+        vec2 edge = floor(uv + 0.5), past = clamp((uv - edge) / span + 0.5, 0.0, 1.0);
+
+        for (int j = 0; j < 2; j++) {
+            for (int i = 0; i < 2; i++) {
+                vec4 c = dot_at(ivec2(edge) - 1 + ivec2(i, j));
+
+                sum += vec4(c.rgb * c.a, c.a) * (i == 0 ? 1.0 - past.x : past.x) * (j == 0 ? 1.0 - past.y : past.y);
+            }
+        }
+    } else {
+        /* places spread evenly under the pixel, two for each dot along each way, up to where more would not be seen */
+        int across = int(clamp(ceil(2.0 * length(right)), 2.0, 10.0)), along = int(clamp(ceil(2.0 * length(down)), 2.0, 10.0));
+
+        for (int j = 0; j < along; j++) {
+            for (int i = 0; i < across; i++) {
+                vec2 at = uv + right * ((float(i) + 0.5) / float(across) - 0.5) + down * ((float(j) + 0.5) / float(along) - 0.5);
+                vec4 c = dot_at(ivec2(floor(at)));
+
+                sum += vec4(c.rgb * c.a, c.a);
+            }
+        }
+        sum /= float(across * along);
+    }
+    return sum.a > 0.0 ? vec4(sum.rgb / sum.a, sum.a) : vec4(0.0);
+}

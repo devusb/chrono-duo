@@ -1,0 +1,144 @@
+/*
+ * scene_core_tables.h: what all scenes share: the scripts of their two objects, the sines, the letters made of sprites.
+ *
+ * The enums here are in the order of tools/convert/scene_core.py, which gives the scripts these numbers.
+ */
+#ifndef CT_SCENE_CORE_TABLES_H
+#define CT_SCENE_CORE_TABLES_H
+
+#include "data/data.h"
+
+/* The routines that a script runs once or sets to work each frame, and those that the scenes themselves hand on to.
+   scene/scene_routines.c has them. */
+typedef enum SceneRoutine {
+    RUN_NONE,
+    RUN_DO_NOTHING, RUN_FADE_IN, RUN_FADE_OUT, RUN_FADE_OUT_WITH_SOUND, RUN_FADE_OUT_SILENCE, RUN_FADE_OUT_AND_END,
+    RUN_OBJECT_A, RUN_OBJECT_B, RUN_RUN_SOUND_SYSTEM, RUN_SEND_SPRITES, RUN_HIDE_SPRITES, RUN_SEND_COLOURS,
+    RUN_RACE_WIPE, RUN_RACE_PICK_SCRIPT, RUN_RACE_SETTLE_VIEW, RUN_RACE_STOP_WATCHING, RUN_RACE_COUNT_DOWN,
+    RUN_RACE_SCROLL_ROAD, RUN_RACE_TURN_PADS, RUN_RACE_KEEP_GROUND, RUN_RACE_LOOK_AROUND, RUN_RACE_SHOW_SCROLL,
+    RUN_RACE_PLACE_VIEW, RUN_RACE_SCROLL_BACKDROP, RUN_RACE_DRAIN_POINTS, RUN_RACE_SPLIT_SCREEN,
+    RUN_RACE_STRIP_BLANK, RUN_RACE_STRIP_RESTORE, RUN_RACE_AFTER_WIN, RUN_RACE_WAIT_FOR_MUSIC, RUN_RACE_RUN,
+    RUN_RACE_PROJECT_BIKES, RUN_RACE_DRAW, RUN_RACE_SEND_BIKES, RUN_STARS_QUICKEN, RUN_PICTURE_NEXT_SCRIPT,
+    RUN_PICTURE_LAST_SCRIPT, RUN_PICTURE_SHOW, RUN_PICTURE_TURN, RUN_PICTURE_SPRITES, RUN_STARS_MOVE,
+    RUN_STARS_STEER, RUN_TITLE_LEAVE_BY_BUTTON, RUN_TITLE_CALM_WAVES, RUN_TITLE_SWING, RUN_TITLE_SHOW_PICTURE,
+    RUN_TITLE_WHEEL_IN, RUN_TITLE_DRAW_EMBLEM, RUN_TITLE_DRAW_LINE, RUN_TITLE_DRAW_LATE_LINE,
+    RUN_TITLE_SLIDE_GROUPS, RUN_TITLE_SHOW_WAVES, RUN_TITLE_COLOURS_ONE, RUN_TITLE_COLOURS_TWO, RUN_TITLE_DRAW_FOOT,
+    RUN_TITLE_WAVES, RUN_TITLE_SEND_WAVES, RUN_FUTURE_WAIT_FOR_BUTTON, RUN_FUTURE_RESTART, RUN_FUTURE_COLOURS_ONE,
+    RUN_FUTURE_COLOURS_TWO, RUN_FUTURE_COLOURS_SLOWLY, RUN_COLOURS_APPROACH, RUN_FUTURE_DRAW_TEXT,
+    RUN_LIGHTS_GLIMMER, RUN_WARP_SEND_COLUMNS, RUN_WARP_WINDOW, RUN_WARP_COLUMNS, RUN_WARP_SHEAR,
+    RUN_WARP_COLOURS_OUT, RUN_WARP_COLOURS_BACK, RUN_WARP_COLOURS_LAST, RUN_STAFF_PAGE_WAIT, RUN_WHIRL_STEP_MOSAIC,
+    RUN_WHIRL_PICK_SCRIPT, RUN_WHIRL_DRAW_IN, RUN_WHIRL_SIZE_WINDOWS, RUN_WHIRL_SHOW_MOSAIC, RUN_WHIRL_WAVE,
+    RUN_WHIRL_SET_TURN, RUN_FIGURE_CIRCLE, RUN_FIGURE_DRAW_ALL, RUN_WHIRL_UPLOAD_MAP, RUN_FIGURE_UPLOAD,
+    RUN_WHIRL_CYCLE_COLORS, RUN_CRAFT_SHOW_GROUND, RUN_CRAFT_SHOW_SKY, RUN_CRAFT_OPEN_LINES, RUN_CRAFT_TASKS_GROUND,
+    RUN_CRAFT_TASKS_SKY, RUN_CRAFT_SET_BAND, RUN_CRAFT_TAKE_SIZE, RUN_CRAFT_ROUND_WINDOW, RUN_CRAFT_FLICKER,
+    RUN_CRAFT_SHOW_SCROLL, RUN_CRAFT_DRIFT_SCROLL, RUN_CRAFT_DRAW_SCALED, RUN_CRAFT_UPLOAD, RUN_CRAFT_START_FADE,
+    RUN_CRAFT_START_TWO_FADES, RUN_CRAFT_DRAW_PARTS, RUN_FLIGHT_LOAD_LANDSCAPE, RUN_FLIGHT_LOAD_FLYER,
+    RUN_FLYER_DRAW, RUN_FLYER_PICK_PICTURE, RUN_FLYER_UPLOAD_SCALED, RUN_FLIGHT_PART_GROUND,
+    RUN_FLIGHT_PART_HORIZON, RUN_FLIGHT_SHOW_HORIZON, RUN_FLIGHT_PART_STARS, RUN_CLEAR_SPRITE_SIZES,
+    RUN_FLIGHT_PART_TURNING, RUN_FLIGHT_PART_ROLL, RUN_ROLL_START_IN_FLIGHT, RUN_FLIGHT_PART_LIGHT,
+    RUN_FLIGHT_SHOW_LIGHT, RUN_FLIGHT_SHOW_SCROLL, RUN_FLIGHT_SET_HORIZON, RUN_FLIGHT_FLY_ON,
+    RUN_FLIGHT_STOP_SCALING, RUN_FLIGHT_TAKE_COLORS, RUN_ROLL_START_DRIFT, RUN_ROLL_DRIFT,
+    RUN_FLIGHT_FADE_TO_COLORS_ONE, RUN_FLIGHT_FADE_TO_COLORS_TWO, RUN_FLIGHT_FADE_TO_COLORS_THREE,
+    RUN_NAMES_SET_PLACE, RUN_FLYER_CIRCLE, RUN_ROLL_WAIT_FOR_END, RUN_FLIGHT_STAR_COURSE, RUN_FLIGHT_MOVE_STARS,
+    RUN_FLYER_SWAY, RUN_FLIGHT_DRAW_STANDING, RUN_FLIGHT_OPEN_LIGHT, RUN_FLIGHT_REFRESH_VIEW, RUN_FLIGHT_PLACE_VIEW,
+    RUN_NAMES_STEP, RUN_COMPANION_DRAW, RUN_FLYER_DRAW_PICTURE, RUN_FLYER_UPLOAD_PICTURE, RUN_FLIGHT_TURN_GLITTER,
+    RUN_FLIGHT_GLITTER, RUN_FLIGHT_SHOW_VIEW, RUN_FLIGHT_SHOW_GROUND_AND_SKY, RUN_FLIGHT_SHOW_GROUND, RUN_ROLL_STEP,
+    RUN_ROLL_UPLOAD_LINE, RUN_ROLL_UPLOAD_LETTERS, RUN_ROLL_UPLOAD_MAP, RUN_ROLL_UPLOAD_PATTERN,
+    RUN_ROLL_CLEAR_TILES, RUN_FLIGHT_FADE_TEXT, RUN_ROLL_FADE_PICTURE, RUN_FLIGHT_FADE_GROUND,
+    RUN_FLIGHT_FADE_GROUND_REST,
+    /* those that no script names */
+    RUN_CRAFT_SCROLL_ACROSS, RUN_CRAFT_SCROLL_DOWN, RUN_CRAFT_DRAW_SHAKING,
+    SCENE_ROUTINES
+} SceneRoutine;
+
+/* Where the scripts begin. */
+typedef enum SceneScript {
+    SCRIPT_TITLE, SCRIPT_TITLE_STANDS,
+    SCRIPT_TURNING, SCRIPT_TURNING_STARS, SCRIPT_TURNING_NEXT, SCRIPT_TURNING_LAST,
+    SCRIPT_FUTURE, SCRIPT_FUTURE_OTHER,
+    SCRIPT_WHIRL_PATTERN, SCRIPT_WHIRL_WINDOWS,
+    SCRIPT_WHIRL_MOVES,                 /* four of them, of which chance picks one */
+    SCRIPT_WARP = SCRIPT_WHIRL_MOVES + 4, SCRIPT_WARP_GROUND, SCRIPT_WARP_SHORT, SCRIPT_WARP_GROUND_SHORT,
+    SCRIPT_CRAFT_VIEW, SCRIPT_CRAFT,
+    SCRIPT_RACE_VIEW, SCRIPT_RACE_START, SCRIPT_RACE_OPENING_ONE, SCRIPT_RACE_OPENING_TWO,
+    SCRIPT_RACE_WATCHED_ONE, SCRIPT_RACE_WATCHED_TWO, SCRIPT_RACE_WATCHED_ROAD, SCRIPT_RACE_WON, SCRIPT_RACE_LOST,
+    SCRIPT_FLIGHT_READY, SCRIPT_FLIGHT_READY_FLYER,     /* the scene with the four ready pictures */
+    SCRIPT_FLIGHT_CIRCLE, SCRIPT_FLIGHT_CIRCLE_FLYER,   /* the one the flyer comes round in */
+    SCRIPT_FLIGHT, SCRIPT_FLIGHT_FLYER, SCRIPT_FLIGHT_LAST,
+    SCRIPT_ROLL, SCRIPT_ROLL_OVER,
+    SCENE_SCRIPTS
+} SceneScript;
+
+typedef enum SceneCommandKind {
+    SCRIPT_SET,                         /* words[word] = value */
+    SCRIPT_ADD,
+    SCRIPT_SET_FROM,                    /* value: another of the words */
+    SCRIPT_ADD_FROM,
+    SCRIPT_LOOP,                        /* counter `word`: back to `to`, value times, all in the same frame */
+    SCRIPT_LOOP_FRAMES,                 /* the same, a turn a frame */
+    SCRIPT_RUN,                         /* value: SceneRoutine */
+    SCRIPT_FRAME_TASK, SCRIPT_NO_FRAME_TASK,
+    SCRIPT_BLANK_TASK, SCRIPT_NO_BLANK_TASK,
+    SCRIPT_PUT,                         /* word: SceneNumber */
+    SCRIPT_OTHER_WORD,                  /* word: 16 times the object, and its word */
+    SCRIPT_OTHER_SCRIPT,                /* word: the object, which goes on at `to` */
+    SCRIPT_SCREEN,                      /* word: SceneScreen */
+    SCRIPT_CALL, SCRIPT_RETURN,
+    SCRIPT_WAIT_MARK,                   /* value: of the song */
+    SCRIPT_SOUND,                       /* word: the command; value, low byte first, and `to` its three values */
+    SCRIPT_FRAME_ENDS,
+    SCRIPT_GO_ON_NEXT_FRAME, SCRIPT_GO_ON,
+    SCRIPT_SCENE_ENDS
+} SceneCommandKind;
+
+typedef struct SceneCommand {
+    u8 does;                            /* SceneCommandKind */
+    u8 word;
+    s16 value;
+    u16 to;                             /* the number of another command */
+} SceneCommand;
+
+/* The numbers of the scenes that a script writes. */
+typedef enum SceneNumber {
+    NUMBER_FLYER_RESTS, NUMBER_LIGHTS_STAY, NUMBER_MOSAIC_FRAMES, NUMBER_WORK, NUMBER_WHIRL_MOVES, NUMBER_MOSAIC,
+    NUMBER_FLYER_TILES, NUMBER_NAMES_PLACE, NUMBER_SWAY, NUMBER_LEAVING, NUMBER_LATE_LINE_FRAMES, NUMBER_LARGE_FLYER,
+    NUMBER_NAMES_PAUSE, NUMBER_NAMES_TIME, NUMBER_NAMES_FRAMES_LEFT, NUMBER_NAMES_TO_COME, NUMBER_COMPANIONS_LEAVE,
+    NUMBER_READY_PICTURE, NUMBER_WIPE, NUMBER_SCENE, NUMBER_MUSIC, NUMBER_LINES, NUMBER_LIGHT, NUMBER_FADE_FRAMES,
+    NUMBER_CAN_PAUSE, NUMBER_NO_RESTART, NUMBER_COLOURS_FIRST, NUMBER_COLOURS_SPEED
+} SceneNumber;
+
+/* The settings of the picture that a script changes; those of layers are sets of SHOW_ bits. */
+typedef enum SceneScreen {
+    SCREEN_PLANE_GOES_ON, SCREEN_SPRITE_WINDOWS, SCREEN_WINDOW_LEFT, SCREEN_WINDOW_RIGHT, SCREEN_SHOWN, SCREEN_SUB,
+    SCREEN_CUT, SCREEN_MATHS, SCREEN_TWO_PRIORITIES
+} SceneScreen;
+
+extern const SceneCommand *scene_scripts;
+extern const u16 *scene_script_starts;  /* by SceneScript */
+
+enum { TURN = 1024, HALF_TURN = TURN / 2, QUARTER_TURN = TURN / 4 };
+extern const u8 *scene_sines;           /* TURN sizes without sign, up to 255; the first half of a turn is negative */
+
+enum { LETTER_FIRST = 'A', LETTERS_OF_SPRITES = 32 };
+extern const u8 *scene_letter_widths, *scene_letter_tiles;
+
+/* A sprite of a list: its place from the point where the list is drawn, and its looks. */
+typedef struct ScenePart {
+    s16 x, y;
+    u16 tile;
+    u8 palette, priority;
+    bool hflip, vflip, large;
+    u8 rest;
+} ScenePart;
+
+typedef struct ScenePartList { const ScenePart *parts; u32 count; } ScenePartList;
+/* Lists that lie one behind the other. */
+static inline ScenePartList scene_part_list(const ScenePart *all, const u16 *starts, u32 list)
+{
+    return (ScenePartList){ all + starts[list], (u32)(starts[list + 1] - starts[list]) };
+}
+
+enum { SCENE_DIGITS = 5 };
+extern const ScenePart *scene_digits;   /* a number's, the last digit's first; the digit is added to the tile */
+
+#endif
