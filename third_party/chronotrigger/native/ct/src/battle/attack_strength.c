@@ -17,6 +17,10 @@ static u32 strength_by_kind(const Attack *attack, u16 *range)
     u32 power = attack->step.power, lost;
 
     switch (attack->step.strength_kind) {
+    case STRENGTH_NONE:
+        /* Zero-power enemy steps still roll the power-based spread at C1:E0F5. */
+        *range = spread_from(actor->now.power);
+        return 0;
     case STRENGTH_FROM_POWER:
         *range = actor->now.power / 3 + 1;
         return (actor->now.power * 12u + actor->gear.weapon_power * 5u) * power / 18;

@@ -43,17 +43,18 @@ void BattleGiveBackPoints(const Attack *attack, u8 heals, u8 figure, u8 rate)
 /*
  * @routine C1:E77B BattleDrain
  * WHAT IT DOES: Takes hit points or magic points from the target and gives them to the attacker.
- * HOW: So many twentieths of what the target has as the step's strength says, and a number below a tenth of that and 3;
- * at least 1 and at most what the target has. The target also wakes and comes to his senses.
+ * HOW: The original reads offsets 3 and 7 from fighter_marks, two bytes into the record.
+ * That gives the maximum, then the current amount limits what can be transferred.
  */
 void BattleDrain(const Attack *attack, bool of_magic, u8 page)
 {
     const Fighter *target = &fighters[attack->target];
     u32 has = of_magic ? target->mp : target->hp;
-    u32 points = has * attack->step.strength / 20;
-    u32 range = points / 10 + 3;
+    u32 maximum = of_magic ? target->mp_most : target->hp_most;
+    u32 points = maximum * attack->step.strength / 20;
+    u8 range = (u8)(points / 10 + 3);
 
-    points += BattleRandomBetween((u16)(range < 256 ? range : 256), 0);
+    points += BattleRandomBetween(range, 0);
     if (points == 0) {
         points = 1;
     }

@@ -34,7 +34,7 @@ typedef struct AttackStep {
     u8 kind;                            /* StepKind */
     /* what heals, cures and drains */
     u8 heals;                           /* HEALS_HP, HEALS_MP: which points */
-    u8 strength;                        /* times the attacker's magic; of a drain, twentieths of what the target has */
+    u8 strength;                        /* times magic, or for drains, twentieths of the target's maximum */
     bool lifts_fallen, cures_and_heals; /* of STEP_CURE */
     /* what gives a state, or steals */
     u8 state_row, state_bits;           /* a strike can give one too, when it hits; else STATE_ROW_NONE */
