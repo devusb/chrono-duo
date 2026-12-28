@@ -255,6 +255,17 @@ static bool take_typing(void)
     return false;
 }
 
+/* For the notice any key is as good as another, and none of them is for the name. */
+static bool anything_typed(void)
+{
+    bool any = false;
+
+    while (typing_next() != 0) {
+        any = true;
+    }
+    return any;
+}
+
 /* ---- the finished name ---- */
 
 /*
@@ -485,11 +496,14 @@ Flow MenuNameStart(void)
 /*
  * @routine C2:E209 MenuNameNoticeStep
  * WHAT IT DOES: The step in which the notice is read: any button takes it away, and the name can be entered.
+ * HOW: Letters are asked for here already, so that Start, which the notice names, is the game's and does not pause.
  */
 Flow MenuNameNoticeStep(void)
 {
+    bool typed = anything_typed();
+
     MenuReadButtons();
-    if (menu_buttons == 0 && pad_new == 0) {
+    if (menu_buttons == 0 && pad_new == 0 && !typed) {
         hand_behind_notice();
         return FLOW_DONE;
     }
