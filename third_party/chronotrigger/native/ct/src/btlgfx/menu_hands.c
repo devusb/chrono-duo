@@ -143,6 +143,21 @@ static void one_target(u8 target)
     }
 }
 
+/* The hand at the first, the one that is aimed at, stands still. Those at the others flash, so that the two can be told
+   apart: they come in threes, and every other three have theirs in one turn of the menu, the rest in the next. */
+static void many_targets(void)
+{
+    enum { GROUP = 3 };
+
+    point_at(battle_targets.shown[0]);
+    for (unsigned n = 1; n < FIGHTERS; n++) {
+        if ((n / GROUP % 2 != 0) == battle_targets.second_hands) {
+            point_at(battle_targets.shown[n]);
+        }
+    }
+    battle_targets.second_hands = !battle_targets.second_hands;
+}
+
 static void target_hands(void)
 {
     if (battle_targets.nobody) {
@@ -159,18 +174,16 @@ static void target_hands(void)
         }
         return;
     }
-    for (unsigned n = 0; n < FIGHTERS; n++) {
-        point_at(battle_targets.shown[n]);
-    }
+    many_targets();
 }
 
 /*
  * @routine C1:17DD BattleGfxMenuHands
  * WHAT IT DOES: Puts the hands of the battle's menu where they belong now, and forgets the buttons.
- * HOW: None without an active window. While a target is picked there is one at every fighter that is aimed at, and an
- *   enemy that is alone in that is named in the band. In the list of the techniques they are at those who would take
- *   part in a combined one, and the list of the items has its hand and arrows in its own text. Else the marker is over
- *   the active member.
+ * HOW: None without an active window. While a target is picked there is one at the fighter that is aimed at, and an
+ *   enemy that is alone in that is named in the band; the others that would be hit have hands that flash. In the list
+ *   of the techniques they are at those who would take part in a combined one, and the list of the items has its hand
+ *   and arrows in its own text. Else the marker is over the active member.
  */
 void BattleGfxMenuHands(void)
 {

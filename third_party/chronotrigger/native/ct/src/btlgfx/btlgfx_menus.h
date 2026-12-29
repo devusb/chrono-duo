@@ -172,12 +172,13 @@ typedef struct BattleTargets {
     u8 hand;                            /* the place in `found`: $7E9614 */
     u8 found[FIGHTERS + 1];             /* those that can be chosen, FIGHTER_NONE behind the last: $7E95F3 */
     u8 shown[FIGHTERS + 1];             /* those the hands point at: $7EA62D */
+    bool second_hands;                  /* whose hands are shown in this turn, of those that flash: $7E960B */
     bool changed;                       /* the hand has gone to another: $7EA4EE */
     u8 named;                           /* whom the help line names, an enemy by its EnemyFigure.kind: $7EA64E */
     u8 framed;                          /* whom the panel was drawn for: $7EA0D7 */
 } BattleTargets;
 extern BattleTargets battle_targets;
-/* The hands, one at every target that is shown, and the marker over the member who chooses: in front of everything.
+/* The hands at the targets that are shown, and the marker over the member who chooses: in front of everything.
    BattleGfxMenuHands and BattleGfxMarkActiveMember make them, BattleGfxBuildSpriteList draws them. */
 enum { MARKER_SPRITES = 4, MENU_SPRITES = FIGHTERS + MARKER_SPRITES };
 extern Sprite menu_sprites[MENU_SPRITES];
