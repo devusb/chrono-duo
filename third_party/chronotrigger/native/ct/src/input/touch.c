@@ -14,7 +14,7 @@ typedef enum FingerOn { ON_NOTHING, ON_PAUSE, ON_STICK, ON_SPOT, ON_PICTURE, ON_
 typedef struct Finger {
     int32_t id;
     FingerOn on;
-    TouchSpot spot;                     /* ON_SPOT; and SPOT_NEXT ON_PICTURE */
+    TouchSpot spot;                     /* ON_SPOT; SPOT_NEXT ON_PICTURE, and ON_STICK as long as it may be a tap */
     u16 age;                            /* updates that it has been there */
     Buttons holds;
 } Finger;
@@ -275,7 +275,7 @@ static int foot(const Room *room)
     int bottom = room->bottom - EDGE * room->dot;
     bool beside = is_beside_windows(room) && doing.layout != TOUCH_RACE;    /* the stick is wider than such a side */
 
-    if (doing.free_to <= doing.free_from || beside) {
+    if (doing.free_to <= doing.free_from || beside || doing.layout == TOUCH_TALK) {
         return bottom;
     }
     return smaller(bottom, line_at(doing.free_to) - EDGE / 2 * room->dot);
@@ -429,14 +429,26 @@ static void place_spots(const Room *room, TouchPlace places[TOUCH_SPOTS])
 
 static bool has_stick(void)
 {
-    return doing.layout == TOUCH_WALK || doing.layout == TOUCH_RACE;
+    return doing.layout == TOUCH_WALK || doing.layout == TOUCH_RACE || doing.walks;
+}
+
+/* The lowest line of the waiting stick. A dialogue's window at the foot is not to be covered by it. */
+static int stick_foot(const Room *room)
+{
+    int bottom = foot(room);
+
+    if (doing.layout != TOUCH_TALK || doing.free_to == 0
+        || column_at(0) >= room->left + (EDGE + TOUCH_STICK) * room->dot) {
+        return bottom;
+    }
+    return smaller(bottom, line_at(doing.free_to) - EDGE / 2 * room->dot);
 }
 
 /* While no thumb is on it, it waits at the lower left. */
 static TouchStick stick_at_rest(const Room *room)
 {
     float x = (float)(room->left + (EDGE + TOUCH_STICK / 2) * room->dot);
-    float y = (float)(foot(room) - TOUCH_STICK / 2 * room->dot);
+    float y = (float)(stick_foot(room) - TOUCH_STICK / 2 * room->dot);
 
     return (TouchStick){ .x = x, .y = y, .knob_x = x, .knob_y = y };
 }
@@ -558,12 +570,19 @@ static bool is_there(TouchSpot spot)
     return (doing.spots >> spot & 1) != 0;
 }
 
+/* Running is offered where the party goes about. While somebody speaks it goes on as it was, without its button. */
+static bool may_run(void)
+{
+    return is_there(SPOT_DASH) || doing.walks;
+}
+
 /* What a finger on a button holds. One that has gone meanwhile does nothing any more; but scripts look for a button
    that is down, so where the party goes about the hand's is as long as it is. Running is only where it is offered: a
    finger may stay on it from one map to a world or to a scene. */
 static Buttons spot_holds(TouchSpot spot)
 {
-    bool lasting = doing.layout == TOUCH_WALK && (spot == SPOT_HAND || spot == SPOT_PROMPT);
+    bool lasting = (doing.layout == TOUCH_WALK && (spot == SPOT_HAND || spot == SPOT_PROMPT))
+        || (spot == SPOT_DASH && may_run());
 
     if (!spot_works[spot].as_long || (!is_there(spot) && !lasting)) {
         return 0;
@@ -781,11 +800,12 @@ static Finger came_down(const Room *room, int32_t id, float x, float y)
     } else if (doing.target_count != 0) {
         finger.on = ON_TARGETS;
         finger.spot = TOUCH_SPOTS;
-    } else if (has_stick()) {
-        if (!stick.held && on_stick_side(room, x, y)) {
-            finger.on = ON_STICK;
-            stick = (TouchStick){ .held = true, .x = x, .y = y, .knob_x = x, .knob_y = y };
-        }
+    } else if (has_stick() && !stick.held && on_stick_side(room, x, y)) {
+        finger.on = ON_STICK;
+        finger.spot = doing.layout == TOUCH_TALK ? SPOT_NEXT : TOUCH_SPOTS;
+        stick = (TouchStick){ .held = true, .x = x, .y = y, .knob_x = x, .knob_y = y };
+    } else if (has_stick() && doing.layout != TOUCH_TALK) {
+        finger.on = ON_NOTHING;
     } else if (!script_asks() && doing.layout != TOUCH_DIAL) {
         finger.on = ON_PICTURE;         /* SPOT_NEXT too: it says what a touch anywhere does */
         finger.spot = doing.layout == TOUCH_TALK ? SPOT_NEXT : TOUCH_SPOTS;
@@ -815,13 +835,16 @@ static Buttons finger_holds(const Finger *finger)
     return 0;
 }
 
-/* A finger that is gone: a tap on Run switches it on or off, and what it was lifted on is taken. */
+/* A finger that is gone: a tap on Run switches it on or off, one on the stick's side lets a text go on as anywhere else,
+   and what it was lifted on is taken. */
 static void was_lifted(const Finger *finger)
 {
     enum { TAP = 15, TAKEN_FOR = 30 };  /* updates */
 
     if (finger->on == ON_SPOT && finger->spot == SPOT_DASH && finger->age < TAP) {
         dashes = !dashes;
+    } else if (finger->on == ON_STICK && finger->spot == SPOT_NEXT && finger->age < TAP && is_there(SPOT_NEXT)) {
+        ask(SPOT_NEXT);
     } else if (finger->on == ON_TARGETS && choice.on != NO_TARGET) {
         choice.number++;
         choice.taken = choice.on;
@@ -960,6 +983,9 @@ void touch_read(const nshvc_input *input)
             on_stick = true;
             move_stick(&room, x, y);
             stick.ways = stick_points(&room);
+            if (stick.ways != 0) {
+                finger.spot = TOUCH_SPOTS;      /* it steers, and is no tap any more */
+            }
         } else if (finger.on == ON_TARGETS) {
             choice.on = target_at(x, y);
         }
@@ -996,7 +1022,7 @@ Buttons touch_held(void)
     if (has_stick() && !stops) {
         holds |= stick.ways;
     }
-    if (dashes && is_there(SPOT_DASH)) {
+    if (dashes && may_run()) {
         holds |= BUTTON_B;
     }
     for (unsigned i = 0; i < finger_count; i++) {

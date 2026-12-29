@@ -5,13 +5,21 @@
 
 enum { FULL_BRIGHTNESS = 15 };
 
-/* A dialogue: the arrow while its text waits, or its answers, a line of 16 dots each. */
+/* A dialogue: the arrow while its text waits, or its answers, a line of 16 dots each. Without answers the party goes on
+   walking (MapWalkAndScroll), and some places need that: whoever lies on the prison's bridge speaks again at each step
+   on them, and is left behind only by walking on while they speak. */
 static void say_dialogue(TouchGame *say)
 {
-    enum { ANSWER_X = 16, ANSWER_WIDTH = 224, LINE_HEIGHT = 16, TOP_WINDOW_Y = 14, BOTTOM_WINDOW_Y = 137 };
+    enum { ANSWER_X = 16, ANSWER_WIDTH = 224, LINE_HEIGHT = 16, TOP_WINDOW_Y = 14, BOTTOM_WINDOW_Y = 137,
+           BOTTOM_WINDOW_TOP = 131 };
     int y = (dialogue.place == DIALOGUE_BOTTOM ? BOTTOM_WINDOW_Y : TOP_WINDOW_Y) + dialogue.first_line * LINE_HEIGHT;
 
     say->layout = TOUCH_TALK;
+    say->walks = dialogue.choice == CHOICE_NONE && field_party.player_control && party_object(0) != NULL;
+    say->eight_ways = say->walks;
+    if (say->walks && dialogue.place == DIALOGUE_BOTTOM) {
+        say->free_to = BOTTOM_WINDOW_TOP;
+    }
     if (dialogue_is_open()) {
         say->spots |= SPOT_BIT(SPOT_MOVE);
     }

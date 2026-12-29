@@ -8,7 +8,8 @@
  *                 each thing that can be done just then; over somebody to speak to, a chest, a place or a craft a
  *                 prompt, which is a button too
  *   a dialogue    an arrow under the right thumb while the text waits to be read, which goes on; so does a touch
- *                 anywhere else, and an answer is chosen by touching it
+ *                 anywhere else, and an answer is chosen by touching it. Where the party may walk on meanwhile the
+ *                 stick stays, and a tap on its side goes on as well
  *   a scene       none, and a touch goes on where the scene can be ended
  *   a menu        what is on the picture is touched itself (menu/menu_touch.c); at the left what leads back and makes
  *                 less, and at the right what goes on and makes more

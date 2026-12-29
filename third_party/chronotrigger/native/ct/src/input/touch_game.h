@@ -10,7 +10,7 @@
  * What an area says                                       What the controls make of it
  *   TOUCH_WALK, spots, `deed`, `prompt`, `leader`           the stick, the buttons, the prompt over what is meant
  *   TOUCH_TALK, SPOT_NEXT, or `targets` for the answers     a touch anywhere goes on; an answer is touched
- *                                                           (touch_choice)
+ *                                                           (touch_choice). With `walks` the stick stays too
  *   TOUCH_DIAL, a target for each era, `chosen`             an era is touched (touch_choice)
  *   TOUCH_MENU, TOUCH_BATTLE, spots, `free_from`            buttons beside the windows; the windows' own lines and the
  *                                                           fighters the area looks after itself with touch_point().
@@ -112,7 +112,8 @@ typedef struct TouchGame {
     TouchLayout layout;
     bool may_pass;                      /* it may be over in a few frames: the controls do not change for that */
     bool new_presses_only;              /* the menu and the exchange answer only to a button that has just gone down */
-    bool eight_ways;                    /* TOUCH_WALK: slantwise too, as on a map; the world has four ways */
+    bool walks;                         /* TOUCH_TALK: the party can go on walking while the text is there */
+    bool eight_ways;                    /* where there is the stick: slantwise too, as on a map; the world has four ways */
     bool done_confirms;                 /* SPOT_DONE is ACTION_CONFIRM, not the end of naming */
     TouchDeed deed;                     /* with SPOT_HAND; SPOT_PROMPT is there when `prompt_shown` */
     bool prompt_shown;
@@ -126,7 +127,8 @@ typedef struct TouchGame {
     u8 chosen;                          /* where the hand or the needle is now */
     TouchTarget targets[TOUCH_TARGETS];
     /* TOUCH_BATTLE and TOUCH_MENU: the lines that the windows leave free, for buttons that find no room beside the
-       picture. TOUCH_RACE: those over its gauges. Both 0: none. */
+       picture. TOUCH_RACE: those over its gauges. TOUCH_TALK: those over a window at the foot, for the stick. Both 0:
+       none. */
     s16 free_from, free_to;
 } TouchGame;
 

@@ -29,12 +29,14 @@ static bool near_screen(const FieldObject *object, int above)
 }
 
 /* Whether something of an object can be in the picture, wide or tall as it is. One that a script has not yet put
-   anywhere is nowhere. */
+   anywhere is nowhere, and so is one that it has put away: on tile FF, FF, which no original screen reaches, but which
+   lies right before the map's upper left corner where the picture shows more than the map. */
 static bool in_sight(const FieldObject *object)
 {
-    enum { REACH = 144 };               /* no sprite of a figure goes further from the spot it stands on */
+    enum { REACH = 144,                 /* no sprite of a figure goes further from the spot it stands on */
+           AWAY = 0xFF };
 
-    if (object->x == NO_PLACE_YET && object->y == NO_PLACE_YET) {
+    if (object_column(object) == AWAY && object_row(object) == AWAY) {
         return false;
     }
     return FieldInPicture(object->screen_x - REACH, object->screen_y - REACH, 2 * REACH, 2 * REACH);
