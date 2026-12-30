@@ -51,6 +51,7 @@ static void init(void)
     sound_state_start();
     movie_quality_start();
     quick_save_start();
+    picture_ground_start();
     picture_reset();
     duo_on_game_init();
 }
