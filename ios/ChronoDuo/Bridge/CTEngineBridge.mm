@@ -342,6 +342,7 @@ extern "C" void duo_on_game_frame(void) {
 
     std::atomic<bool> _running;
     std::atomic<bool> _gameInited;
+    std::atomic<bool> _gameFramed;
     std::atomic<bool> _paused;
     std::atomic<int>  _haptic;
     std::atomic<int>  _scene;
@@ -420,6 +421,7 @@ extern "C" void duo_on_game_frame(void) {
     if (self) {
         _running.store(false);
         _gameInited.store(false);
+        _gameFramed.store(false);
         _paused.store(false);
         _haptic.store(0);
         _scene.store(CTSceneBoot);
@@ -581,6 +583,7 @@ extern "C" void duo_on_game_frame(void) {
         g_activeBridge = self;
     }
     _gameInited.store(false, std::memory_order_release);
+    _gameFramed.store(false, std::memory_order_release);
     _paused.store(false, std::memory_order_release);
     duo_set_paused(0);
     duo_set_hide_battle_hud(_hideBattleHud.load(std::memory_order_relaxed) ? 1 : 0);
@@ -592,9 +595,10 @@ extern "C" void duo_on_game_frame(void) {
     _running.store(true, std::memory_order_release);
     duo_host_start_game_thread();
 
-    // Wait briefly (up to 3s) for init() to complete so program_print()/data_print() are ready.
+    // Wait briefly (up to 3s) for init() and the first unpaused frame, which starts the sound program.
     int64_t deadline = nowMs() + 3000;
-    while (!_gameInited.load(std::memory_order_acquire) && duo_host_is_running() && nowMs() < deadline) {
+    while ((!_gameInited.load(std::memory_order_acquire) || !_gameFramed.load(std::memory_order_acquire))
+           && duo_host_is_running() && nowMs() < deadline) {
         usleep(2000);
     }
 }
@@ -1199,6 +1203,8 @@ extern "C" void duo_on_game_frame(void) {
 }
 
 - (void)handleGameThreadFrame {
+    _gameFramed.store(true, std::memory_order_release);
+
     // 1. Drain any pending commands from UI thread cleanly on the game thread.
     for (;;) {
         EngineCommand *cmd = nullptr;
